@@ -72,20 +72,26 @@ jobs:
           registries: |
             ${{ env.TOMATO_REGISTRY }}
             ${{ env.BAZEL_REGISTRY }}
-          build-args: |
-            //docs/...
-            //examples/olean_roundtrip/...
-            //examples/shared_namespace/...
-            //examples/action_scratch/...
-            //examples/axiom_audit:all
-            //examples/batteries_smoke:smoke_test
-          test-args: |
-            //docs/...
-            //examples/olean_roundtrip/...
-            //examples/shared_namespace/...
-            //examples/action_scratch/...
-            //examples/axiom_audit:all
-            //examples/batteries_smoke:smoke_test
+          build-args: //docs/...
+          test-args: //docs/...
+      - name: Build and test remaining Lean scopes with published Roma
+        shell: bash
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+          ROMA: ${{ steps.qualification.outputs.executable }}
+          MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
+        run: |
+          set -euo pipefail
+          for target in \
+            //examples/olean_roundtrip/... \
+            //examples/shared_namespace/... \
+            //examples/action_scratch/... \
+            //examples/axiom_audit:all \
+            //examples/batteries_smoke:smoke_test; do
+            "$ROMA" build --fetched "$MODULE_SOURCES" "$target"
+            "$ROMA" test --fetched "$MODULE_SOURCES" "$target"
+          done
       - name: Check that invalid proofs are rejected by Roma
         shell: bash
         env:
