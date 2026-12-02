@@ -75,6 +75,8 @@ jobs:
           build-args: //docs/...
           test-args: //docs/...
       - name: Build and test remaining Lean scopes with published Roma
+        id: remaining_roma
+        if: ${{ !cancelled() && steps.qualification.outputs.executable != '' && steps.qualification.outputs.module-sources != '' }}
         shell: bash
         env:
           HOME: ${{ steps.environment.outputs.home }}
@@ -83,16 +85,20 @@ jobs:
           MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
         run: |
           set -euo pipefail
+          failed=0
           for target in \
             //examples/olean_roundtrip/... \
             //examples/shared_namespace/... \
             //examples/action_scratch/... \
             //examples/axiom_audit:all \
             //examples/batteries_smoke:smoke_test; do
-            "$ROMA" build --fetched "$MODULE_SOURCES" "$target"
-            "$ROMA" test --fetched "$MODULE_SOURCES" "$target"
+            "$ROMA" build --fetched "$MODULE_SOURCES" "$target" || failed=1
+            "$ROMA" test --fetched "$MODULE_SOURCES" "$target" || failed=1
           done
+          exit "$failed"
       - name: Check that invalid proofs are rejected by Roma
+        id: proof_checks
+        if: ${{ !cancelled() && steps.qualification.outputs.executable != '' && steps.qualification.outputs.module-sources != '' }}
         shell: bash
         env:
           HOME: ${{ steps.environment.outputs.home }}
@@ -104,7 +110,7 @@ jobs:
       - name: Record artifact hashes and missing paths
         if: ${{ !cancelled() }}
         env:
-          QUALIFICATION: ${{ steps.qualification.outcome }}
+          QUALIFICATION: ${{ steps.qualification.outcome == 'success' && steps.remaining_roma.outcome == 'success' && steps.proof_checks.outcome == 'success' && 'success' || 'failure' }}
           SOURCE_CHECKOUT: ${{ steps.source.outcome }}
         shell: bash
         run: |
