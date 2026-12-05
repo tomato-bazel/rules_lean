@@ -1,0 +1,294 @@
+# Compare Linux Lean suites, proof rejections, and generated documentation and archive.
+name: Roma qualification
+
+on:
+  push:
+    branches: [ci/roma-qualification]
+    paths: [.github/roma-qualification/activate]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roma-qualification-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARTIFACTS: |
+    docs/lean.md.generated
+    docs/lake.md.generated
+    examples/olean_roundtrip/lib_archive.tar.gz
+  TOMATO_REGISTRY: https://registry.tbzl.dev
+  BAZEL_REGISTRY: https://bcr.bazel.build
+
+jobs:
+  roma:
+    name: Roma
+    if: >-
+      github.ref == 'refs/heads/ci/roma-qualification'
+    runs-on: boston-linux-x64-roma-ci
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        id: source
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Mint Roma release-read token
+        id: roma_read
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ secrets.FASTVERK_APP_ID }}
+          private-key: ${{ secrets.FASTVERK_APP_PRIVATE_KEY }}
+          owner: tomato-bazel
+          repositories: roma
+          permission-contents: read
+      - name: Prepare isolated Roma environment
+        id: environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/qualification-roma.XXXXXX")
+          mkdir "$scratch/home" "$scratch/bin"
+          ln -s "$(command -v gh)" "$scratch/bin/gh"
+          isolated_path="$scratch/bin:/usr/bin:/bin"
+          if PATH="$isolated_path" command -v bazel || PATH="$isolated_path" command -v bazelisk; then
+            echo "::error::Bazel must be absent from the Roma PATH."
+            exit 1
+          fi
+          printf 'home=%s\npath=%s\n' "$scratch/home" "$isolated_path" >> "$GITHUB_OUTPUT"
+      - name: Build and test with published Roma
+        id: qualification
+        uses: tomato-bazel/setup-tbzl/roma@d4198ff8b1317fa5d1f86e5b2bbe9d2d51d139ab
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+        with:
+          version: v0.1.0-alpha.5
+          source: 195f0694611e39d8be03514db83fa962baf196d5
+          sha256: eba5d5a3fe09b42e2e9200620c02efe97bfedfb328fa0e2928051f734eb03726
+          release-token: ${{ steps.roma_read.outputs.token }}
+          resolve-native-modules: 'true'
+          registries: |
+            ${{ env.TOMATO_REGISTRY }}
+            ${{ env.BAZEL_REGISTRY }}
+          build-args: //docs/...
+          test-args: //docs/...
+      - name: Build and test remaining Lean scopes with published Roma
+        id: remaining_roma
+        if: ${{ !cancelled() && steps.qualification.outputs.executable != '' && steps.qualification.outputs.module-sources != '' }}
+        shell: bash
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+          ROMA: ${{ steps.qualification.outputs.executable }}
+          MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for target in \
+            //examples/olean_roundtrip/... \
+            //examples/shared_namespace/... \
+            //examples/action_scratch/... \
+            //examples/axiom_audit:all \
+            //examples/batteries_smoke:smoke_test; do
+            "$ROMA" build --fetched "$MODULE_SOURCES" "$target" || failed=1
+            "$ROMA" test --fetched "$MODULE_SOURCES" "$target" || failed=1
+          done
+          exit "$failed"
+      - name: Check that invalid proofs are rejected by Roma
+        id: proof_checks
+        if: ${{ !cancelled() && steps.qualification.outputs.executable != '' && steps.qualification.outputs.module-sources != '' }}
+        shell: bash
+        env:
+          HOME: ${{ steps.environment.outputs.home }}
+          PATH: ${{ steps.environment.outputs.path }}
+          ROMA: ${{ steps.qualification.outputs.executable }}
+          MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
+        run: |
+          bash .github/roma-qualification/check-proof-rejections.sh "$ROMA" test --fetched "$MODULE_SOURCES"
+      - name: Record artifact hashes and missing paths
+        if: ${{ !cancelled() }}
+        env:
+          QUALIFICATION: ${{ steps.qualification.outcome == 'success' && steps.remaining_roma.outcome == 'success' && steps.proof_checks.outcome == 'success' && 'success' || 'failure' }}
+          SOURCE_CHECKOUT: ${{ steps.source.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/qualification-roma-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$evidence"
+          printf 'EVIDENCE_DIR=%s\n' "$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$QUALIFICATION" > "$evidence/result.txt"
+          if [[ "$SOURCE_CHECKOUT" == success ]]; then
+            git rev-parse HEAD > "$evidence/commit.txt"
+          fi
+          : > "$evidence/artifacts.sha256"
+          : > "$evidence/missing.txt"
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            if [[ "$SOURCE_CHECKOUT" == success && -f "roma-out/bin/$path" ]]; then
+              (cd roma-out/bin && sha256sum -- "$path") >> "$evidence/artifacts.sha256"
+            else
+              printf '%s\n' "$path" >> "$evidence/missing.txt"
+            fi
+          done <<< "$ARTIFACTS"
+          {
+            echo "### Roma"
+            echo "Build and test outcome: $QUALIFICATION"
+            echo "Artifacts present: $(wc -l < "$evidence/artifacts.sha256")"
+            echo "Artifacts missing: $(wc -l < "$evidence/missing.txt")"
+            if [[ -s "$evidence/missing.txt" ]]; then
+              echo
+              echo 'Missing paths:'
+              sed 's/^/- /' "$evidence/missing.txt"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Roma evidence
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: roma-evidence-${{ github.run_attempt }}
+          path: ${{ env.EVIDENCE_DIR }}
+          retention-days: 7
+          if-no-files-found: error
+      - name: Check for missing Roma artifacts
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        shell: bash
+        run: |
+          if [[ -s "$EVIDENCE_DIR/missing.txt" ]]; then
+            cat "$EVIDENCE_DIR/missing.txt"
+            exit 1
+          fi
+  bazel:
+    name: Bazel
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/ci/roma-qualification'
+    needs: roma
+    runs-on: boston-linux-x64-roma-ci
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        id: source
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@bbf8fe8b219f642c7f8bc673215f28eb1d9dec51
+      - name: Build with Bazel
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/qualification-bazel.XXXXXX")
+          printf 'BAZEL_OUTPUT_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
+          bazel --version
+          bazel --nosystem_rc --nohome_rc --output_user_root="$scratch" build \
+            --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
+            --remote_cache= --remote_executor= --jobs=4 \
+            //docs/... //examples/olean_roundtrip/... //examples/shared_namespace/... //examples/action_scratch/... //examples/axiom_audit:all //examples/batteries_smoke:smoke_test
+      - name: Test with Bazel
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' && env.BAZEL_OUTPUT_ROOT != '' }}
+        id: qualification
+        shell: bash
+        run: |
+          bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
+            --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
+            --remote_cache= --remote_executor= --jobs=4 \
+            --test_output=errors //docs/... //examples/olean_roundtrip/... //examples/shared_namespace/... //examples/axiom_audit:all //examples/batteries_smoke:smoke_test
+          bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
+            --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
+            --remote_cache= --remote_executor= --spawn_strategy=local --jobs=2 \
+            --test_output=errors //examples/action_scratch/...
+      - name: Check that invalid proofs are rejected by Bazel
+        shell: bash
+        run: |
+          bash .github/roma-qualification/check-proof-rejections.sh \
+            bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
+            --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
+            --remote_cache= --remote_executor= --jobs=4 --test_output=errors
+      - name: Record artifact hashes and missing paths
+        if: ${{ !cancelled() }}
+        env:
+          QUALIFICATION: ${{ steps.qualification.outcome }}
+          SOURCE_CHECKOUT: ${{ steps.source.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/qualification-bazel-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$evidence"
+          printf 'EVIDENCE_DIR=%s\n' "$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$QUALIFICATION" > "$evidence/result.txt"
+          if [[ "$SOURCE_CHECKOUT" == success ]]; then
+            git rev-parse HEAD > "$evidence/commit.txt"
+          fi
+          : > "$evidence/artifacts.sha256"
+          : > "$evidence/missing.txt"
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            if [[ "$SOURCE_CHECKOUT" == success && -f "bazel-bin/$path" ]]; then
+              (cd bazel-bin && sha256sum -- "$path") >> "$evidence/artifacts.sha256"
+            else
+              printf '%s\n' "$path" >> "$evidence/missing.txt"
+            fi
+          done <<< "$ARTIFACTS"
+          {
+            echo "### Bazel"
+            echo "Build and test outcome: $QUALIFICATION"
+            echo "Artifacts present: $(wc -l < "$evidence/artifacts.sha256")"
+            echo "Artifacts missing: $(wc -l < "$evidence/missing.txt")"
+            if [[ -s "$evidence/missing.txt" ]]; then
+              echo
+              echo 'Missing paths:'
+              sed 's/^/- /' "$evidence/missing.txt"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Bazel evidence
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bazel-evidence-${{ github.run_attempt }}
+          path: ${{ env.EVIDENCE_DIR }}
+          retention-days: 7
+          if-no-files-found: error
+      - name: Check for missing Bazel artifacts
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        shell: bash
+        run: |
+          if [[ -s "$EVIDENCE_DIR/missing.txt" ]]; then
+            cat "$EVIDENCE_DIR/missing.txt"
+            exit 1
+          fi
+      - name: Download Roma evidence
+        id: roma_evidence
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: roma-evidence-${{ github.run_attempt }}
+          path: ${{ env.EVIDENCE_DIR }}/roma
+      - name: Compare against independent Bazel output
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        env:
+          ROMA_EVIDENCE: ${{ steps.roma_evidence.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '### Roma and Bazel artifact comparison' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ROMA_EVIDENCE" != success ]]; then
+            echo 'Roma evidence unavailable.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          diff -u "$EVIDENCE_DIR/commit.txt" "$EVIDENCE_DIR/roma/commit.txt"
+          if ! diff -u "$EVIDENCE_DIR/artifacts.sha256" "$EVIDENCE_DIR/roma/artifacts.sha256"; then
+            echo 'Artifact hashes differ or expected artifacts are missing.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ -s "$EVIDENCE_DIR/missing.txt" || -s "$EVIDENCE_DIR/roma/missing.txt" ]]; then
+            echo 'At least one lane is missing expected artifacts.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ "$(cat "$EVIDENCE_DIR/result.txt")" != success ||
+                "$(cat "$EVIDENCE_DIR/roma/result.txt")" != success ]]; then
+            echo 'Artifact bytes match. At least one build and test lane failed.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo 'All expected artifact bytes match, and both lanes passed.' | tee -a "$GITHUB_STEP_SUMMARY"
