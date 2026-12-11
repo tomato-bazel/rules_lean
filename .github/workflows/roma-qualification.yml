@@ -27,7 +27,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/ci/roma-qualification'
     runs-on: boston-linux-x64-roma-ci
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         id: source
@@ -68,6 +68,8 @@ jobs:
         env:
           HOME: ${{ steps.environment.outputs.home }}
           PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
         with:
           version: v0.1.0-alpha.6
           source: 2b152d318b73d8aacaadf247d90318f7e8566f18
@@ -90,6 +92,8 @@ jobs:
         env:
           HOME: ${{ steps.environment.outputs.home }}
           PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
           ROMA: ${{ steps.qualification.outputs.executable }}
           MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
         run: |
@@ -112,6 +116,8 @@ jobs:
         env:
           HOME: ${{ steps.environment.outputs.home }}
           PATH: ${{ steps.environment.outputs.path }}
+          CC: /usr/bin/gcc
+          ROMA_REPOSITORY_INPUT_ROOTS: /usr/bin:/usr/lib:/usr/include:/usr/local/include
           ROMA: ${{ steps.qualification.outputs.executable }}
           MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
         run: |
