@@ -43,6 +43,10 @@ jobs:
           owner: tomato-bazel
           repositories: roma
           permission-contents: read
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Prepare isolated Roma environment
         id: environment
         shell: bash
@@ -51,7 +55,8 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/qualification-roma.XXXXXX")
           mkdir "$scratch/home" "$scratch/bin"
           ln -s "$(command -v gh)" "$scratch/bin/gh"
-          isolated_path="$scratch/bin:/usr/bin:/bin"
+          test -x "$JAVA_HOME/bin/javac"
+          isolated_path="$scratch/bin:$JAVA_HOME/bin:/usr/bin:/bin"
           if PATH="$isolated_path" command -v bazel || PATH="$isolated_path" command -v bazelisk; then
             echo "::error::Bazel must be absent from the Roma PATH."
             exit 1
@@ -72,8 +77,12 @@ jobs:
           registries: |
             ${{ env.TOMATO_REGISTRY }}
             ${{ env.BAZEL_REGISTRY }}
-          build-args: //docs/...
-          test-args: //docs/...
+          build-args: |
+            --jobs=2
+            //docs/...
+          test-args: |
+            --jobs=2
+            //docs/...
       - name: Build and test remaining Lean scopes with published Roma
         id: remaining_roma
         if: ${{ !cancelled() && steps.qualification.outputs.executable != '' && steps.qualification.outputs.module-sources != '' }}
@@ -92,8 +101,8 @@ jobs:
             //examples/action_scratch/... \
             //examples/axiom_audit:all \
             //examples/batteries_smoke:smoke_test; do
-            "$ROMA" build --fetched "$MODULE_SOURCES" "$target" || failed=1
-            "$ROMA" test --fetched "$MODULE_SOURCES" "$target" || failed=1
+            "$ROMA" build --fetched "$MODULE_SOURCES" --jobs=2 "$target" || failed=1
+            "$ROMA" test --fetched "$MODULE_SOURCES" --jobs=2 "$target" || failed=1
           done
           exit "$failed"
       - name: Check that invalid proofs are rejected by Roma
@@ -106,7 +115,7 @@ jobs:
           ROMA: ${{ steps.qualification.outputs.executable }}
           MODULE_SOURCES: ${{ steps.qualification.outputs.module-sources }}
         run: |
-          bash .github/roma-qualification/check-proof-rejections.sh "$ROMA" test --fetched "$MODULE_SOURCES"
+          bash .github/roma-qualification/check-proof-rejections.sh "$ROMA" test --fetched "$MODULE_SOURCES" --jobs=2
       - name: Record artifact hashes and missing paths
         if: ${{ !cancelled() }}
         env:
@@ -183,7 +192,7 @@ jobs:
           bazel --version
           bazel --nosystem_rc --nohome_rc --output_user_root="$scratch" build \
             --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
-            --remote_cache= --remote_executor= --jobs=4 \
+            --remote_cache= --remote_executor= --jobs=2 \
             //docs/... //examples/olean_roundtrip/... //examples/shared_namespace/... //examples/action_scratch/... //examples/axiom_audit:all //examples/batteries_smoke:smoke_test
       - name: Test with Bazel
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' && env.BAZEL_OUTPUT_ROOT != '' }}
@@ -192,7 +201,7 @@ jobs:
         run: |
           bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
             --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
-            --remote_cache= --remote_executor= --jobs=4 \
+            --remote_cache= --remote_executor= --jobs=2 \
             --test_output=errors //docs/... //examples/olean_roundtrip/... //examples/shared_namespace/... //examples/axiom_audit:all //examples/batteries_smoke:smoke_test
           bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
             --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
@@ -204,7 +213,7 @@ jobs:
           bash .github/roma-qualification/check-proof-rejections.sh \
             bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
             --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
-            --remote_cache= --remote_executor= --jobs=4 --test_output=errors
+            --remote_cache= --remote_executor= --jobs=2 --test_output=errors
       - name: Record artifact hashes and missing paths
         if: ${{ !cancelled() }}
         env:
