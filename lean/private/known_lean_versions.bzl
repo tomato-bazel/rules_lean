@@ -33,6 +33,12 @@ KNOWN_LEAN_VERSIONS = {
         "linux_x86_64": "fb97c65730b22927951dadae964f06b2b0e6cfb2cc60f3abe26d8c99f27aa02b",
         "linux_aarch64": "593f5d95f6c37fd54e871b683d8efbb42c4224bdfe8ac0170592c30f1321798c",
     },
+    "v4.36.0": {
+        "darwin_aarch64": "35ea8a8eba3d014feb16414610454322f6aad7679f8f0d9f09fb63754bb16e39",
+        "darwin_x86_64": "39d519550cc574ff8814f5a7d3da9bcc8fd8e27c37ac79ef75a23b66b18fa5e2",
+        "linux_x86_64": "92a996be487b48e1c2f2985be6b150490475c94d02f5a5e26665a9dab780902a",
+        "linux_aarch64": "3f738f79418929e215b69661c7cc34dba193ee1db648cb9b5020efbd9118bab6",
+    },
 }
 
 # Per-platform asset filename template. Lean release naming has shifted
