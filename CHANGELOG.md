@@ -121,7 +121,7 @@ contested still contributes its uncontested ones via `leanpath`.
 **Why it mattered.** This blocked the whole point of publishing compiled oleans
 for any consumer whose sources are rooted elsewhere. Concretely: leangres ships
 `pgcatalog` and `pgquery`, both rooted at `Pg/`, and their real consumer is rooted
-at `Aion/` — so it could not adopt the compiled artifacts at all and had to keep
+at `Gnomon/` — so it could not adopt the compiled artifacts at all and had to keep
 recompiling from source.
 
 `//examples/shared_namespace` is the regression test, and it is in CI. Verified by
@@ -134,14 +134,14 @@ fails with the error above, then restored.
 import root is a symlink farm into bazel-out, so `-h` reads THROUGH the links
 while bazel may still be materialising them, and GNU tar treats that as fatal:
 
-    tar: ./Aion/Db/EntityType/EntityTypeFieldPredicates.olean:
+    tar: ./Gnomon/Db/EntityType/EntityTypeFieldPredicates.olean:
          file changed as we read it
 
 **GNU tar exits 1 on that warning; BSD tar does not.** The rule therefore worked
 on macOS and failed on every linux/RBE build — invisible to local verification,
-and it took an RBE worker log to see it (observed on aion/sql, green on the same
+and it took an RBE worker log to see it (observed on gnomon/sql, green on the same
 commit on darwin). Downstream this was not a cosmetic failure: the olean publish
-job was *removed* from aion's CI because of it, which is what has been blocking
+job was *removed* from gnomon's CI because of it, which is what has been blocking
 the cross-repo compiled-olean seam this rule exists to provide.
 
 The rule now stages the import root into a private scratch dir with `cp -RL`,
@@ -305,7 +305,7 @@ existing workspaces are unaffected.
   Lean rejects a mismatched olean loudly at use.
 - Round-trip example under `examples/olean_roundtrip/`.
 - **Cross-namespace deps.** A `lean_library` dep that shares the consumer's
-  top-level namespace (e.g. two libs both under `Aion/`) is staged into the
+  top-level namespace (e.g. two libs both under `Gnomon/`) is staged into the
   single compile root, since Lean commits to the first `LEAN_PATH` root owning a
   namespace and won't fall through to siblings. Disjoint deps (Mathlib, …) stay
   on `LEAN_PATH`, uncopied. This makes `lean_library`→`lean_library` deps within

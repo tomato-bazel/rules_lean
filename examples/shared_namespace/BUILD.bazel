@@ -15,7 +15,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 # Now a namespace owned by more than one dep root is staged regardless.
 #
 # This mirrors the real case: leangres publishes pgcatalog and pgquery, both
-# rooted at `Pg/`, and a consumer rooted at `Aion/` has to import both.
+# rooted at `Pg/`, and a consumer rooted at `Gnomon/` has to import both.
 
 lean_library(
     name = "pg_catalog",

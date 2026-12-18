@@ -856,11 +856,11 @@ def _lean_olean_archive_impl(ctx):
     # paths. Doing that with `tar -czhf <root>` reads THROUGH the links while
     # bazel may still be materialising them, and GNU tar treats that as fatal:
     #
-    #   tar: ./Aion/Db/EntityType/EntityTypeFieldPredicates.olean:
+    #   tar: ./Gnomon/Db/EntityType/EntityTypeFieldPredicates.olean:
     #        file changed as we read it
     #
     # GNU tar exits 1 on that warning; BSD tar (macOS) does not — so the bug is
-    # invisible on a Mac and breaks every linux/RBE build. Observed on aion/sql
+    # invisible on a Mac and breaks every linux/RBE build. Observed on gnomon/sql
     # RBE workers, green on the same commit locally on darwin.
     #
     # `cp -RL` resolves every link once into a private scratch dir; `tar` then
