@@ -4,6 +4,11 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## 0.7.4 — pin Lean 4.36.0 and 4.37.0
+
+Lean v4.36.0 and v4.37.0 downloads are now verified against pinned checksums
+on all four platforms (macOS and Linux, arm64 and x86_64).
+
 ## 0.7.2 — isolate each workspace's Mathlib cache
 
 `lake_workspace` gives each workspace its own Mathlib cache directory
