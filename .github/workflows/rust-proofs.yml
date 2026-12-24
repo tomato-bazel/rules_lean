@@ -1,0 +1,98 @@
+name: Rust proofs
+
+# The tools in rust_proofs/ install and check a small proof, with the versions in
+# versions.sh. Once a week the same is tried with the newest Aeneas release, and a pull
+# request proposes that release if it works.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - ".github/workflows/rust-proofs.yml"
+      - "rust_proofs/**"
+  pull_request:
+    branches: [main]
+    paths: *paths
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./rust_proofs
+        with:
+          tools: ${{ runner.temp }}/tools
+      - run: rust_proofs/example/check.sh "$RUNNER_TEMP/tools"
+
+  try-newest:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: update
+        run: |
+          rust_proofs/update.sh
+          if git diff --quiet; then
+            echo "Already on the newest release."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.update.outputs.changed
+        uses: ./rust_proofs
+        with:
+          tools: ${{ runner.temp }}/tools
+      - if: steps.update.outputs.changed
+        run: rust_proofs/example/check.sh "$RUNNER_TEMP/tools"
+      - if: steps.update.outputs.changed
+        uses: actions/upload-artifact@v4
+        with:
+          name: versions
+          path: rust_proofs/versions.sh
+
+  # Apart from the job above, so that nothing it downloads runs with write access.
+  propose:
+    needs: try-newest
+    if: needs.try-newest.outputs.changed && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: versions
+          path: rust_proofs
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # It came from a job that ran downloaded tools, so take only what belongs in it.
+          if grep -vE '^(#.*|[a-z0-9_]+=[A-Za-z0-9.-]+)$' rust_proofs/versions.sh; then exit 1; fi
+          . rust_proofs/versions.sh
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create update-aeneas
+          git commit --all --message "Use Aeneas $aeneas_tag"
+          git push --force origin update-aeneas
+          title="Use Aeneas $aeneas_tag"
+          body="Moves the Rust proof tools to Aeneas $aeneas_tag, which uses Lean $lean_version. The tools installed and the example proof passed in [this run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Other checks do not start by themselves on a pull request that a workflow opens; close and reopen it to run them."
+          if [ -n "$(gh pr list --head update-aeneas --state open --json number --jq '.[].number')" ]; then
+            gh pr edit update-aeneas --title "$title" --body "$body"
+          else
+            gh pr create --head update-aeneas --title "$title" --body "$body"
+          fi
