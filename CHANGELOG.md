@@ -9,6 +9,10 @@ mirror the published bazel-registry entries.
 `rust_proofs/` has scripts and a GitHub action for Lean proofs about Rust code,
 read by Charon and Aeneas. A weekly workflow proposes new Aeneas releases.
 
+The shared Lean toolchain repository now reports itself as reproducible when its
+checksum is pinned. Bazel 8.3 and later then keep the extracted toolchain in
+the repo contents cache instead of unpacking it again in every output base.
+
 ## 0.7.4 — pin Lean 4.36.0 and 4.37.0
 
 Lean v4.36.0 and v4.37.0 downloads are now verified against pinned checksums
