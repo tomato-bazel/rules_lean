@@ -4,7 +4,7 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
-## Unreleased
+## 0.7.5 — unpack the Lean toolchain once per machine
 
 `rust_proofs/` has scripts and a GitHub action for Lean proofs about Rust code,
 read by Charon and Aeneas. A weekly workflow proposes new Aeneas releases.
