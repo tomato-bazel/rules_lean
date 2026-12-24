@@ -86,6 +86,7 @@ def _parse_lean_toolchain(content):
     return version
 
 def _download_lean(rctx, version, platform):
+    """Download the toolchain. Returns whether a pinned sha256 verified it."""
     asset_template = PLATFORM_ASSETS.get(platform)
     if not asset_template:
         fail("rules_lean: no asset template for platform %s" % platform)
@@ -103,6 +104,7 @@ def _download_lean(rctx, version, platform):
         output = "lean_toolchain",
         stripPrefix = asset.removesuffix(".zip"),
     )
+    return bool(sha)
 
 # ── Shared Lean toolchain distribution ────────────────────────────────────────
 # A standalone repo that extracts the Lean toolchain ONCE per (version, platform).
@@ -147,8 +149,15 @@ exports_files(["lean_toolchain/bin/lake"])
 '''
 
 def _lean_dist_impl(rctx):
-    _download_lean(rctx, rctx.attr.version, _detect_platform(rctx))
+    pinned = _download_lean(rctx, rctx.attr.version, _detect_platform(rctx))
     rctx.file("BUILD.bazel", _DIST_BUILD)
+
+    # With a pinned sha256 the contents depend on the version and platform only.
+    # Saying so lets Bazel keep the extracted toolchain in its repo contents cache
+    # and share it between output bases. Bazel before 8.3 has no `repo_metadata`.
+    if pinned and hasattr(rctx, "repo_metadata"):
+        return rctx.repo_metadata(reproducible = True)
+    return None
 
 lean_dist = repository_rule(
     implementation = _lean_dist_impl,
