@@ -1,0 +1,13 @@
+name: Install the tools for Lean proofs about Rust
+description: Charon, Aeneas, and the Rust and Lean versions that go with them. Linux x86-64.
+inputs:
+  tools:
+    description: The directory to install them in.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+      run: '"$GITHUB_ACTION_PATH/install.sh" "$TOOLS"'

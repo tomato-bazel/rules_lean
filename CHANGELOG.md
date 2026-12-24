@@ -4,6 +4,11 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## Unreleased
+
+`rust_proofs/` has scripts and a GitHub action for Lean proofs about Rust code,
+read by Charon and Aeneas. A weekly workflow proposes new Aeneas releases.
+
 ## 0.7.4 — pin Lean 4.36.0 and 4.37.0
 
 Lean v4.36.0 and v4.37.0 downloads are now verified against pinned checksums
