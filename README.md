@@ -38,7 +38,8 @@ register_toolchains("@lake_deps//:lean_toolchain_def")
 ```
 
 Before 0.8.0 this module was called `rules_lean`. To keep `@rules_lean` in your labels, add
-`repo_name = "rules_lean"` to the `bazel_dep`.
+`repo_name = "rules_lean"` to the `bazel_dep`. In registry.tbzl.dev, `rules_lean` 0.8.0
+forwards to this module, so both names work in one build ([compat](compat/rules_lean)).
 
 ## Quick start
 

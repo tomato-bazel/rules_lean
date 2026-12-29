@@ -1,0 +1,15 @@
+"""The old name of tbzl_rules_lean.
+
+Every public label forwards to tbzl_rules_lean, toolchain type and providers included. So
+one build can hold modules that use the old name next to modules that use the new one.
+
+Only registry.tbzl.dev gets this module. It needs a new version only when a public label is
+added: Bazel already picks the newest tbzl_rules_lean in the build.
+"""
+
+module(
+    name = "rules_lean",
+    version = "0.8.0",
+)
+
+bazel_dep(name = "tbzl_rules_lean", version = "0.8.0")

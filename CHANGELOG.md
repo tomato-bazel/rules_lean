@@ -7,10 +7,10 @@ mirror the published bazel-registry entries.
 ## 0.8.0 — the module is now called `tbzl_rules_lean`
 
 The module is now called `tbzl_rules_lean`. The prefix says who maintains it, so it can be
-published in the Bazel Central Registry. To keep your labels as they are, give the
-dependency its old name:
+published in the Bazel Central Registry. `rules_lean` 0.8.0 in registry.tbzl.dev
+forwards to it, so both names work in one build and nobody has to change more than a
+version. To move and keep your labels, write
 `bazel_dep(name = "tbzl_rules_lean", version = "0.8.0", repo_name = "rules_lean")`.
-Don't mix both names in one build: Bazel would load the rules twice.
 
 `e2e/smoke` is a project that uses the rules with no registry but the Bazel Central
 Registry. CI runs it on Bazel 8 and 9. `compatibility_level` is gone from

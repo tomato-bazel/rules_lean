@@ -1,0 +1,26 @@
+# A project that still calls the rules rules_lean, next to code that already uses
+# tbzl_rules_lean. Both have to be the same rules (compat/rules_lean).
+module(name = "old_name")
+
+bazel_dep(name = "rules_lean", version = "")
+local_path_override(
+    module_name = "rules_lean",
+    path = "../../compat/rules_lean",
+)
+
+bazel_dep(name = "tbzl_rules_lean", version = "")
+local_path_override(
+    module_name = "tbzl_rules_lean",
+    path = "../..",
+)
+
+lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
+lake.workspace(
+    name = "lake_deps",
+    lake_manifest = "//:lake-manifest.json",
+    lakefile = "//:lakefile.lean",
+    lean_toolchain = "//:lean-toolchain",
+)
+use_repo(lake, "lake_deps")
+
+register_toolchains("@lake_deps//:lean_toolchain_def")

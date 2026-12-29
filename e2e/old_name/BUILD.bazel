@@ -1,0 +1,26 @@
+load("@rules_lean//lean:lean.bzl", old_lean_library = "lean_library", old_lean_test = "lean_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_library", "lean_test")
+
+lean_library(
+    name = "new",
+    srcs = ["Lib/Thing.lean"],
+)
+
+old_lean_library(
+    name = "old",
+    srcs = ["Lib/Thing.lean"],
+)
+
+old_lean_test(
+    name = "old_uses_new_test",
+    srcs = ["Consumer.lean"],
+    entry = "Consumer.lean",
+    deps = [":new"],
+)
+
+lean_test(
+    name = "new_uses_old_test",
+    srcs = ["Consumer.lean"],
+    entry = "Consumer.lean",
+    deps = [":old"],
+)
