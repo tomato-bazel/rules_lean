@@ -1,0 +1,7 @@
+common --registry=https://registry.tbzl.dev/
+common --registry=https://bcr.bazel.build/
+
+# Docs need protoc. Take the released binary instead of compiling it for minutes.
+build --@@protobuf+//bazel/toolchains:prefer_prebuilt_protoc=true
+
+test --test_output=errors

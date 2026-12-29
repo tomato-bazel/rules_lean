@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 # Cancel in-flight runs for the same ref. Added with the axiom_audit job, which
 # takes the matrix from 5 jobs to 7 — without this a merge burst stacks whole
@@ -13,38 +12,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  # Fast PR gate: rule-graph loads, stardoc-generated reference docs match
-  # the .bzl docstrings (diff_test), build is green on both Linux and macOS.
-  # Does *not* exercise `lake_workspace` — that's deferred to the slow job
-  # so we don't pull mathlib on every push.
-  test:
-    name: bazel test //docs/...
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: bazel-contrib/setup-bazel@0.10.0
-        with:
-          bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}-${{ matrix.os }}
-          repository-cache: true
-      - run: bazel test //docs/... --test_output=errors
+permissions:
+  contents: read
 
-  buildifier:
-    name: buildifier lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: install buildifier
-        run: |
-          curl -fsSL -o /usr/local/bin/buildifier \
-            https://github.com/bazelbuild/buildtools/releases/download/v7.3.1/buildifier-linux-amd64
-          chmod +x /usr/local/bin/buildifier
-      - run: buildifier --mode=check --lint=warn -r .
+jobs:
+  rules:
+    uses: tomato-bazel/setup-tbzl/.github/workflows/rules-ci.yml@v1
+    with:
+      targets: //docs/...
 
   # `lean_olean_archive` on LINUX specifically.
   #
@@ -202,3 +177,14 @@ jobs:
           test "$rc" -eq 2
           rc=0; lake exe leanClosure 2>/dev/null || rc=$?
           test "$rc" -eq 2
+
+  gate:
+    name: rules gate
+    if: always()
+    needs: [rules, olean_archive, axiom_audit, lake_integration, ruleslean_library]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: tomato-bazel/setup-tbzl/gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}
+          may-skip: lake_integration

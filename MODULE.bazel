@@ -13,7 +13,7 @@ bazel_dep(name = "bazel_skylib", version = "1.8.2")
 
 # Dev-only: only loaded by docs/BUILD.bazel, which consumers never analyze.
 bazel_dep(name = "rules_shell", version = "0.6.1", dev_dependency = True)
-bazel_dep(name = "stardoc", version = "0.7.2", dev_dependency = True)
+bazel_dep(name = "rules_readme", version = "0.0.5", dev_dependency = True)
 
 # Dev-only end-to-end smoke: materializes a Batteries-only Lake workspace,
 # source-builds the oleans (no mathlib Reservoir cache), and runs a
