@@ -1,3 +1,4 @@
+<!-- Generated from //docs:README.md.tmpl. Edit that file, then: bazel run //docs:module_readme.write -->
 # rules_lean
 
 Bazel rules for [Lean 4](https://lean-lang.org/), with native [Lake](https://github.com/leanprover/lean4/tree/master/src/lake)
@@ -13,17 +14,17 @@ each consumer to self-host a multi-gigabyte olean tarball.
 
 ## Install
 
-Add the registry to your `.bazelrc`:
+Add the registry to `.bazelrc`. Bazel asks registries in order, so keep it first:
 
 ```
 common --registry=https://registry.tbzl.dev/
 common --registry=https://bcr.bazel.build/
 ```
 
-In your `MODULE.bazel`:
+Then in `MODULE.bazel`:
 
-```python
-bazel_dep(name = "rules_lean", version = "0.7.1")
+```starlark
+bazel_dep(name = "rules_lean", version = "0.7.5")
 
 lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
 lake.workspace(
