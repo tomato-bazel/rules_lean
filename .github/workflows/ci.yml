@@ -178,10 +178,33 @@ jobs:
           rc=0; lake exe leanClosure 2>/dev/null || rc=$?
           test "$rc" -eq 2
 
+  # What the Bazel Central Registry runs before it accepts a version (.bcr/presubmit.yml):
+  # a project of its own, with no other registry, on both Bazel versions we support.
+  bcr:
+    name: as a BCR user (Bazel ${{ matrix.bazel }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        bazel: [8.x, 9.x]
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.10.0
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}-bcr-${{ matrix.os }}-${{ matrix.bazel }}
+          repository-cache: true
+      - run: bazel test //... --test_output=errors
+        working-directory: e2e/smoke
+
   gate:
     name: rules gate
     if: always()
-    needs: [rules, olean_archive, axiom_audit, lake_integration, ruleslean_library]
+    needs: [rules, bcr, olean_archive, axiom_audit, lake_integration, ruleslean_library]
     runs-on: ubuntu-latest
     steps:
       - uses: tomato-bazel/setup-tbzl/gate@v1

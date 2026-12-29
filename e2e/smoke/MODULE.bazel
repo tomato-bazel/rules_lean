@@ -1,0 +1,20 @@
+# A small project that uses tbzl_rules_lean the way anyone outside would: no other registry than
+# the Bazel Central Registry, whose presubmit runs these tests (.bcr/presubmit.yml).
+module(name = "smoke")
+
+bazel_dep(name = "tbzl_rules_lean", version = "")
+local_path_override(
+    module_name = "tbzl_rules_lean",
+    path = "../..",
+)
+
+lake = use_extension("@tbzl_rules_lean//lean:lake.bzl", "lake")
+lake.workspace(
+    name = "lake_deps",
+    lake_manifest = "//:lake-manifest.json",
+    lakefile = "//:lakefile.lean",
+    lean_toolchain = "//:lean-toolchain",
+)
+use_repo(lake, "lake_deps")
+
+register_toolchains("@lake_deps//:lean_toolchain_def")

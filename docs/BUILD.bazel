@@ -19,7 +19,7 @@ api_docs(
 module_readme(
     name = "module_readme",
     setup = """
-lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
+lake = use_extension("@tbzl_rules_lean//lean:lake.bzl", "lake")
 lake.workspace(
     name = "lake_deps",
     lean_toolchain  = "//:lean-toolchain",

@@ -4,6 +4,18 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## 0.8.0 — the module is now called `tbzl_rules_lean`
+
+The module is now called `tbzl_rules_lean`. The prefix says who maintains it, so it can be
+published in the Bazel Central Registry. To keep your labels as they are, give the
+dependency its old name:
+`bazel_dep(name = "tbzl_rules_lean", version = "0.8.0", repo_name = "rules_lean")`.
+Don't mix both names in one build: Bazel would load the rules twice.
+
+`e2e/smoke` is a project that uses the rules with no registry but the Bazel Central
+Registry. CI runs it on Bazel 8 and 9. `compatibility_level` is gone from
+`MODULE.bazel`, because Bazel 8.6 and 9.1 ignore it.
+
 ## 0.7.5 — unpack the Lean toolchain once per machine
 
 `rust_proofs/` has scripts and a GitHub action for Lean proofs about Rust code,

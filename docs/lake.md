@@ -25,7 +25,7 @@ workspaces, `lake build` produces oleans from source.
 
 Use via the module extension:
 
-    lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
+    lake = use_extension("@tbzl_rules_lean//lean:lake.bzl", "lake")
     lake.workspace(
         name = "lake_deps",
         lean_toolchain = "//:lean-toolchain",
@@ -63,7 +63,7 @@ Constraints on the lakefile passed in:
 ## lake_workspace
 
 <pre>
-load("@rules_lean//lean:lake.bzl", "lake_workspace")
+load("@tbzl_rules_lean//lean:lake.bzl", "lake_workspace")
 
 lake_workspace(<a href="#lake_workspace-name">name</a>, <a href="#lake_workspace-allow_source_build">allow_source_build</a>, <a href="#lake_workspace-cache_roots">cache_roots</a>, <a href="#lake_workspace-emit_imports_manifest">emit_imports_manifest</a>, <a href="#lake_workspace-lake_manifest">lake_manifest</a>,
                <a href="#lake_workspace-lakefile">lakefile</a>, <a href="#lake_workspace-lean_dist_lake">lean_dist_lake</a>, <a href="#lake_workspace-lean_dist_toolchain">lean_dist_toolchain</a>, <a href="#lake_workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake_workspace-olean_cache">olean_cache</a>,
@@ -95,7 +95,7 @@ Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchai
 ## lean_dist
 
 <pre>
-load("@rules_lean//lean:lake.bzl", "lean_dist")
+load("@tbzl_rules_lean//lean:lake.bzl", "lean_dist")
 
 lean_dist(<a href="#lean_dist-name">name</a>, <a href="#lean_dist-version">version</a>)
 </pre>
@@ -116,7 +116,7 @@ Extracts the Lean toolchain once; shared by all lake.workspace repos of the same
 ## lake
 
 <pre>
-lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
+lake = use_extension("@tbzl_rules_lean//lean:lake.bzl", "lake")
 lake.workspace(<a href="#lake.workspace-name">name</a>, <a href="#lake.workspace-allow_source_build">allow_source_build</a>, <a href="#lake.workspace-cache_roots">cache_roots</a>, <a href="#lake.workspace-emit_imports_manifest">emit_imports_manifest</a>, <a href="#lake.workspace-lake_manifest">lake_manifest</a>,
                <a href="#lake.workspace-lakefile">lakefile</a>, <a href="#lake.workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake.workspace-olean_cache">olean_cache</a>, <a href="#lake.workspace-olean_cache_packages">olean_cache_packages</a>)
 </pre>

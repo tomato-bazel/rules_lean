@@ -15,6 +15,9 @@ each consumer to self-host a multi-gigabyte olean tarball.
 
 <!-- FRAGMENTS:install -->
 
+Before 0.8.0 this module was called `rules_lean`. To keep `@rules_lean` in your labels, add
+`repo_name = "rules_lean"` to the `bazel_dep`.
+
 ## Quick start
 
 Your repo root needs three Lake-convention files:
@@ -46,7 +49,7 @@ lake update     # produces lake-manifest.json with all transitive revs pinned
 Now any `BUILD.bazel` can typecheck Lean code against the resolved packages:
 
 ```python
-load("@rules_lean//lean:lean.bzl", "lean_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_test")
 
 lean_test(
     name  = "smoke",
@@ -76,7 +79,7 @@ was proved: `sorry` is a warning, `lean` exits 0 on it, and until 0.7.0 that
 warning was discarded. Two rules close the gap, and neither needs Mathlib.
 
 ```python
-load("@rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_test")
 
 # `forbid_sorry` defaults True — an admitted goal anywhere in `srcs` is red.
 lean_test(

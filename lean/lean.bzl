@@ -240,7 +240,7 @@ def _module_path(src_short_path, file_package):
 # The manifest path includes configuration, repository, package, and target.
 # Keep scratch beside it so local/fallback actions cannot share staged modules.
 def _lean_test_impl(ctx):
-    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    tc = ctx.toolchains["@tbzl_rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
 
@@ -316,15 +316,15 @@ lean_test = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
+            default = "@tbzl_rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
         ),
     },
-    toolchains = ["@rules_lean//lean:toolchain_type"],
+    toolchains = ["@tbzl_rules_lean//lean:toolchain_type"],
 )
 
 def _lean_emit_impl(ctx):
-    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    tc = ctx.toolchains["@tbzl_rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
     output = ctx.outputs.out
@@ -425,11 +425,11 @@ lean_emit = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
+            default = "@tbzl_rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
         ),
     },
-    toolchains = ["@rules_lean//lean:toolchain_type"],
+    toolchains = ["@tbzl_rules_lean//lean:toolchain_type"],
 )
 
 # =============================================================================
@@ -448,7 +448,7 @@ lean_emit = rule(
 #
 # Usage:
 #
-#   load("@rules_lean//lean:lean.bzl", "lean_regen_test")
+#   load("@tbzl_rules_lean//lean:lean.bzl", "lean_regen_test")
 #
 #   lean_regen_test(
 #       name = "regen_int_arith",                # diff_test target name
@@ -517,7 +517,7 @@ def lean_regen_test(name, srcs, entry, expected, out = None, deps = None, data =
 # =============================================================================
 
 def _lean_main_test_impl(ctx):
-    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    tc = ctx.toolchains["@tbzl_rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
 
@@ -608,11 +608,11 @@ lean_main_test = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
+            default = "@tbzl_rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
         ),
     },
-    toolchains = ["@rules_lean//lean:toolchain_type"],
+    toolchains = ["@tbzl_rules_lean//lean:toolchain_type"],
 )
 
 # =============================================================================
@@ -626,7 +626,7 @@ lean_main_test = rule(
 _MARKER_NAME = ".lean_root"
 
 def _lean_library_impl(ctx):
-    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    tc = ctx.toolchains["@tbzl_rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
     root_dir = name + "_lib"
@@ -699,12 +699,12 @@ lean_library = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
+            default = "@tbzl_rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
             doc = "The Lean topo-compile driver (run via `lean --run`).",
         ),
     },
-    toolchains = ["@rules_lean//lean:toolchain_type"],
+    toolchains = ["@tbzl_rules_lean//lean:toolchain_type"],
     doc = "Compile .lean sources to a persistent .olean import-root tree and expose it as LeanInfo.",
 )
 
@@ -718,7 +718,7 @@ lean_library = rule(
 # =============================================================================
 
 def _lean_binary_impl(ctx):
-    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    tc = ctx.toolchains["@tbzl_rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
     root_dir = name + "_bin"
@@ -821,11 +821,11 @@ lean_binary = rule(
         "deps": attr.label_list(providers = [LeanInfo]),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
+            default = "@tbzl_rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
         ),
     },
-    toolchains = ["@rules_lean//lean:toolchain_type"],
+    toolchains = ["@tbzl_rules_lean//lean:toolchain_type"],
     doc = "A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv.",
 )
 
@@ -1039,7 +1039,7 @@ def _render_audit_module(imports, theorems, allowed):
     return "\n".join(lines) + "\n"
 
 def _lean_axiom_test_impl(ctx):
-    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    tc = ctx.toolchains["@tbzl_rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
 
@@ -1167,11 +1167,11 @@ lean_axiom_test = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
+            default = "@tbzl_rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
         ),
     },
-    toolchains = ["@rules_lean//lean:toolchain_type"],
+    toolchains = ["@tbzl_rules_lean//lean:toolchain_type"],
     doc = "Fail the build unless every named theorem's transitive axiom dependencies " +
           "are inside `allowed_axioms`.",
 )

@@ -1,4 +1,4 @@
-load("@rules_lean//lean:lean.bzl", "lean_main_test", "lean_regen_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_main_test", "lean_regen_test")
 
 # Smoke for `lean_regen_test`. Validates the full pipeline:
 #   1. lean_emit runs Hello.lean via the registered Lean toolchain.

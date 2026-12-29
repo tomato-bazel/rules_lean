@@ -59,7 +59,7 @@ olean loudly at use.
 ## lean_axiom_test
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_axiom_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_axiom_test")
 
 lean_axiom_test(<a href="#lean_axiom_test-name">name</a>, <a href="#lean_axiom_test-deps">deps</a>, <a href="#lean_axiom_test-srcs">srcs</a>, <a href="#lean_axiom_test-allowed_axioms">allowed_axioms</a>, <a href="#lean_axiom_test-forbid_sorry">forbid_sorry</a>, <a href="#lean_axiom_test-imports">imports</a>, <a href="#lean_axiom_test-theorems">theorems</a>)
 </pre>
@@ -85,7 +85,7 @@ Fail the build unless every named theorem's transitive axiom dependencies are in
 ## lean_binary
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_binary")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_binary")
 
 lean_binary(<a href="#lean_binary-name">name</a>, <a href="#lean_binary-deps">deps</a>, <a href="#lean_binary-srcs">srcs</a>, <a href="#lean_binary-entry">entry</a>, <a href="#lean_binary-forbid_sorry">forbid_sorry</a>)
 </pre>
@@ -109,7 +109,7 @@ A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the
 ## lean_emit
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_emit")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_emit")
 
 lean_emit(<a href="#lean_emit-name">name</a>, <a href="#lean_emit-deps">deps</a>, <a href="#lean_emit-srcs">srcs</a>, <a href="#lean_emit-data">data</a>, <a href="#lean_emit-out">out</a>, <a href="#lean_emit-entry">entry</a>, <a href="#lean_emit-forbid_sorry">forbid_sorry</a>)
 </pre>
@@ -135,7 +135,7 @@ lean_emit(<a href="#lean_emit-name">name</a>, <a href="#lean_emit-deps">deps</a>
 ## lean_imported_library
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_imported_library")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_imported_library")
 
 lean_imported_library(<a href="#lean_imported_library-name">name</a>, <a href="#lean_imported_library-srcs">srcs</a>, <a href="#lean_imported_library-path_marker">path_marker</a>)
 </pre>
@@ -157,7 +157,7 @@ Expose an unpacked .olean release tarball as LeanInfo (no recompile).
 ## lean_library
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_library")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_library")
 
 lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>)
 </pre>
@@ -180,7 +180,7 @@ Compile .lean sources to a persistent .olean import-root tree and expose it as L
 ## lean_main_test
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_main_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_main_test")
 
 lean_main_test(<a href="#lean_main_test-name">name</a>, <a href="#lean_main_test-deps">deps</a>, <a href="#lean_main_test-srcs">srcs</a>, <a href="#lean_main_test-data">data</a>, <a href="#lean_main_test-entry">entry</a>, <a href="#lean_main_test-forbid_sorry">forbid_sorry</a>)
 </pre>
@@ -205,7 +205,7 @@ lean_main_test(<a href="#lean_main_test-name">name</a>, <a href="#lean_main_test
 ## lean_olean_archive
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_olean_archive")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_olean_archive")
 
 lean_olean_archive(<a href="#lean_olean_archive-name">name</a>, <a href="#lean_olean_archive-out">out</a>, <a href="#lean_olean_archive-library">library</a>)
 </pre>
@@ -227,7 +227,7 @@ Bundle a lean_library's .olean import-root tree into a deployable tarball.
 ## lean_prebuilt_library
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_prebuilt_library")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_prebuilt_library")
 
 lean_prebuilt_library(<a href="#lean_prebuilt_library-name">name</a>, <a href="#lean_prebuilt_library-srcs">srcs</a>, <a href="#lean_prebuilt_library-path_marker">path_marker</a>)
 </pre>
@@ -249,7 +249,7 @@ lean_prebuilt_library(<a href="#lean_prebuilt_library-name">name</a>, <a href="#
 ## lean_test
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_test")
 
 lean_test(<a href="#lean_test-name">name</a>, <a href="#lean_test-deps">deps</a>, <a href="#lean_test-srcs">srcs</a>, <a href="#lean_test-entry">entry</a>, <a href="#lean_test-forbid_sorry">forbid_sorry</a>)
 </pre>
@@ -273,7 +273,7 @@ lean_test(<a href="#lean_test-name">name</a>, <a href="#lean_test-deps">deps</a>
 ## lean_toolchain
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_toolchain")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_toolchain")
 
 lean_toolchain(<a href="#lean_toolchain-name">name</a>, <a href="#lean_toolchain-lean">lean</a>, <a href="#lean_toolchain-runtime">runtime</a>)
 </pre>
@@ -295,7 +295,7 @@ lean_toolchain(<a href="#lean_toolchain-name">name</a>, <a href="#lean_toolchain
 ## LeanInfo
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "LeanInfo")
+load("@tbzl_rules_lean//lean:lean.bzl", "LeanInfo")
 
 LeanInfo(<a href="#LeanInfo-markers">markers</a>, <a href="#LeanInfo-files">files</a>)
 </pre>
@@ -315,7 +315,7 @@ A Lean library: a directory of importable .olean files, exposed via a marker fil
 ## LeanToolchainInfo
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "LeanToolchainInfo")
+load("@tbzl_rules_lean//lean:lean.bzl", "LeanToolchainInfo")
 
 LeanToolchainInfo(<a href="#LeanToolchainInfo-lean">lean</a>, <a href="#LeanToolchainInfo-runtime">runtime</a>)
 </pre>
@@ -335,7 +335,7 @@ Lean 4 compiler binary + runtime tree.
 ## lean_regen_test
 
 <pre>
-load("@rules_lean//lean:lean.bzl", "lean_regen_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_regen_test")
 
 lean_regen_test(<a href="#lean_regen_test-name">name</a>, <a href="#lean_regen_test-srcs">srcs</a>, <a href="#lean_regen_test-entry">entry</a>, <a href="#lean_regen_test-expected">expected</a>, <a href="#lean_regen_test-out">out</a>, <a href="#lean_regen_test-deps">deps</a>, <a href="#lean_regen_test-data">data</a>, <a href="#lean_regen_test-tags">tags</a>)
 </pre>
