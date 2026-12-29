@@ -1,5 +1,5 @@
-load("@tbzl_rules_lean//lean:lean.bzl", "lean_library", "lean_olean_archive", "lean_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_library", "lean_olean_archive", "lean_test")
 
 # Round-trip for the 0.4.0 cross-repo compiled-olean seam:
 #

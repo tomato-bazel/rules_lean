@@ -1,5 +1,5 @@
-load("@tbzl_rules_lean//lean:lean.bzl", "lean_binary", "lean_library", "lean_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@tbzl_rules_lean//lean:lean.bzl", "lean_binary", "lean_library", "lean_test")
 
 # Regression test for LEAN_PATH namespace resolution.
 #
