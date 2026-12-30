@@ -103,6 +103,22 @@ def parse_imports(text):
             break
     return imports
 
+def starts_with_module(text):
+    """Whether a Lean source uses the module system, that is, begins with `module`.
+
+    Args:
+      text: the contents of a `.lean` file.
+
+    Returns:
+      True if the first word outside comments is `module`.
+    """
+    words = [
+        w
+        for w in _strip_comments(text[:4000]).replace("\t", " ").replace("\r", " ").replace("\n", " ").split(" ")
+        if w
+    ]
+    return bool(words) and words[0] == "module"
+
 def _walk_lean_files(root):
     """All `.lean` files under `root`, as paths relative to it, without `.lake`."""
     found = []

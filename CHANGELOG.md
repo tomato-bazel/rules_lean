@@ -4,6 +4,23 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## Unreleased
+
+A Lake package can be compiled by Bazel. `lake.workspace` has a new attribute,
+`action_packages`. A package named there is no longer built by `lake build`
+while the repository is fetched. Its sources become a `lean_library` with one
+action per file, so its compiled files are cached, shared and built remotely
+like any other target. The label stays `@<workspace>//:<package>`. Batteries
+(173 files) compiles in about a minute on four cores this way. It is for
+packages of plain Lean sources configured in `lakefile.toml`; the package's
+`leanOptions` are carried over. Leave Mathlib to its own download.
+
+`lean_library` has a new attribute, `lean_options`: options as `name=value`,
+passed to `lean` as `-Dname=value` for every source of the library.
+
+A library with `module_system = True` builds on Lean 4.29. That version writes
+no `X.ir.sig`, and the build failed looking for one.
+
 ## 0.8.0 — a sorry gate that cannot be silenced, the module system, faster builds
 
 `forbid_sorry` now reads the compiled modules. After a target compiles, a small

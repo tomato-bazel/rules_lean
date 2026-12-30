@@ -23,3 +23,12 @@ lean_test(
     entry = "Smoke.lean",
     deps = LAKE_PACKAGES,
 )
+
+# The same import, with Batteries compiled by Bazel actions (one per source
+# file) and not by `lake build` while the repository is fetched.
+lean_test(
+    name = "smoke_actions_test",
+    srcs = ["Smoke.lean"],
+    entry = "Smoke.lean",
+    deps = ["@lake_deps_actions//:batteries"],
+)

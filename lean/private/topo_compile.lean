@@ -28,6 +28,8 @@ at the exec root or the run step `cwd`s into the work dir.
   stdout    <dest>                (0/1; with `entry`, capture its stdout here)
   forbid_sorry <0|1>              (0/1; treat a `sorry` warning as an error)
   jobs      <n>                   (0/1; how many modules to compile at once)
+  lean_arg  <argument>            (0+; passed to `lean` for every module, such
+                                  as -Dlinter.missingDocs=true)
   declared_imports <rel>\t<rels>  (0+; this action compiles one file of a
                                   target that states its imports up front)
   module_system <0|1>             (0/1; the outputs are `module` sources)
@@ -175,6 +177,7 @@ structure Job where
   moduleSystem : Bool := false
   jobs : Nat := 1
   perModule : Bool := false                -- one action per source (`module_imports`)
+  leanArgs : List String := []             -- extra arguments for every compile
   leanPaths : List String := []
   stages : List (String × String) := []   -- (src, rel)
   modules : List String := []              -- rels to compile
@@ -194,6 +197,7 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["module_system", v] => j := { j with moduleSystem := v == "1" }
     | ["sorry_check", v] => j := { j with sorryCheck := v }
     | ["declared_imports", _, _] => j := { j with perModule := true }
+    | ["lean_arg", v] => j := { j with leanArgs := j.leanArgs ++ [v] }
     | ["leanpath", v] => j := { j with leanPaths := j.leanPaths ++ [v] }
     | ["stage", src, rel] => j := { j with stages := j.stages ++ [(src, rel)] }
     | ["module", rel] => j := { j with modules := j.modules ++ [rel] }
@@ -276,7 +280,8 @@ def main (args : List String) : IO UInt32 := do
     --    build does not depend on which module happened to finish first.
     let compileOne := fun (rel : String) => IO.Process.output {
       cmd := leanBin
-      args := #["--root=" ++ work, "-o", work ++ "/" ++ oleanRel rel, work ++ "/" ++ rel]
+      args := #["--root=" ++ work] ++ j.leanArgs.toArray ++
+        #["-o", work ++ "/" ++ oleanRel rel, work ++ "/" ++ rel]
       env := #[("LEAN_PATH", some leanPath)]
     }
     let state ← IO.mkRef ({ pending := order } : Sched)
@@ -359,8 +364,14 @@ def main (args : List String) : IO UInt32 := do
         IO.eprintln s!"topo_compile: {rel} does not begin with `module`, but the target has module_system = True. Put it in a target of its own, or make it a module."
         return 1
       if j.moduleSystem then
-        for ext in [".olean.server", ".olean.private", ".ir", ".ir.sig"] do
+        for ext in [".olean.server", ".olean.private", ".ir"] do
           copyFile (srcBase ++ ext) (dstBase ++ ext)
+        -- Lean before 4.30 writes no `X.ir.sig`. The rule declared one, so
+        -- leave an empty file: those versions never open it.
+        if ← (fp (srcBase ++ ".ir.sig")).pathExists then
+          copyFile (srcBase ++ ".ir.sig") (dstBase ++ ".ir.sig")
+        else
+          IO.FS.writeFile (fp (dstBase ++ ".ir.sig")) ""
 
     -- 5. Optionally `--run` the entry (cwd = work, so its relative file opens
     --    resolve to staged data). Capture stdout to a file, or pass it through.

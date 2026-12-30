@@ -202,6 +202,22 @@ jobs:
           repository-cache: true
       - run: bazel test //examples/batteries_smoke:smoke_test --test_output=errors
 
+  # The same import, with Batteries compiled by Bazel actions (one per source
+  # file) and not by `lake build` while the repository is fetched. Fetching
+  # only clones the package, so this one is quick enough to gate pull requests.
+  lake_action_packages:
+    name: lake package compiled by actions (batteries)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.10.0
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}-lake-actions
+          repository-cache: true
+      - run: bazel test //examples/batteries_smoke:smoke_actions_test --test_output=errors
+
   # RulesLean Lean library version compatibility. Builds lean/lib/ against
   # multiple Lean toolchains via elan (auto-installs the version pinned in
   # `lean-toolchain`). When this fails on a new Lean release, we know to
@@ -281,7 +297,7 @@ jobs:
   gate:
     name: rules gate
     if: always()
-    needs: [rules, bcr, olean_archive, axiom_audit, modern_lean, lake_integration, ruleslean_library]
+    needs: [rules, bcr, olean_archive, axiom_audit, modern_lean, lake_integration, lake_action_packages, ruleslean_library]
     runs-on: ubuntu-latest
     steps:
       - uses: tomato-bazel/setup-tbzl/gate@v1
