@@ -4,7 +4,7 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
-## Unreleased
+## 0.9.0 — Lake packages compiled by Bazel, whole-module axiom audits, checksums for every download
 
 A Lake package can be compiled by Bazel. `lake.workspace` has a new attribute,
 `action_packages`. A package named there is no longer built by `lake build`
