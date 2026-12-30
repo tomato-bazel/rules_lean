@@ -56,6 +56,7 @@ olean loudly at use.
 # Used by `lean_regen_test` (see bottom of this file) — kept up here
 # to satisfy Bazel's "all load()s before any other top-level statement"
 # rule.
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@bazel_skylib//rules:diff_test.bzl", _diff_test = "diff_test")
 
 LeanToolchainInfo = provider(
@@ -196,6 +197,54 @@ def _forbid_sorry_line(ctx):
 def _tools(ctx):
     return [ctx.file._driver, ctx.file._sorry_check]
 
+# ── Compiling several modules of one target at once ──────────────────────────
+# The driver starts a module as soon as its imports from the same target are
+# compiled, and runs up to `//lean:compile_jobs` of them together. The action
+# tells Bazel how many CPUs that takes, so that local scheduling stays honest.
+_MAX_COMPILE_JOBS = 8
+
+_COMPILE_JOBS_ATTR = attr.label(
+    default = "@rules_lean//lean:compile_jobs",
+    providers = [BuildSettingInfo],
+)
+
+def _compile_jobs(ctx, module_count):
+    wanted = ctx.attr._compile_jobs[BuildSettingInfo].value
+    return max(1, min(wanted, _MAX_COMPILE_JOBS, module_count))
+
+def _jobs_line(jobs):
+    return "jobs\t%d" % jobs
+
+# `resource_set` has to be a top-level function, so there is one per CPU count.
+def _cpu_1(_os, _inputs):
+    return {"cpu": 1}
+
+def _cpu_2(_os, _inputs):
+    return {"cpu": 2}
+
+def _cpu_3(_os, _inputs):
+    return {"cpu": 3}
+
+def _cpu_4(_os, _inputs):
+    return {"cpu": 4}
+
+def _cpu_5(_os, _inputs):
+    return {"cpu": 5}
+
+def _cpu_6(_os, _inputs):
+    return {"cpu": 6}
+
+def _cpu_7(_os, _inputs):
+    return {"cpu": 7}
+
+def _cpu_8(_os, _inputs):
+    return {"cpu": 8}
+
+_CPU_SETS = [_cpu_1, _cpu_2, _cpu_3, _cpu_4, _cpu_5, _cpu_6, _cpu_7, _cpu_8]
+
+def _resource_set(jobs):
+    return _CPU_SETS[jobs - 1]
+
 _SORRY_CHECK_ATTR = attr.label(
     default = "@rules_lean//lean/private:sorry_check.lean",
     allow_single_file = True,
@@ -324,6 +373,8 @@ def _lean_test_impl(ctx):
         lines.append("stage\t" + src.path + "\t" + rel)
         lines.append("module\t" + rel)
     lines.append(_forbid_sorry_line(ctx))
+    jobs = _compile_jobs(ctx, len(rel_paths))
+    lines.append(_jobs_line(jobs))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
@@ -336,6 +387,7 @@ def _lean_test_impl(ctx):
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanTest",
+        resource_set = _resource_set(jobs),
         progress_message = "Lean test %s" % name,
     )
 
@@ -365,6 +417,7 @@ lean_test = rule(
             doc = "Prebuilt Lean libraries. Same-top-namespace deps are staged into the compile root; disjoint ones are on LEAN_PATH.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
@@ -432,6 +485,8 @@ def _lean_emit_impl(ctx):
     for src, rel in data_paths:
         lines.append("stage\t" + src.path + "\t" + rel)
     lines.append(_forbid_sorry_line(ctx))
+    jobs = _compile_jobs(ctx, len(rel_paths))
+    lines.append(_jobs_line(jobs))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
@@ -449,6 +504,7 @@ def _lean_emit_impl(ctx):
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanEmit",
+        resource_set = _resource_set(jobs),
         progress_message = "Lean emit %s" % name,
     )
 
@@ -475,6 +531,7 @@ lean_emit = rule(
             doc = "Non-Lean files staged alongside `srcs` in the action's work directory (NOT compiled). The Lean entry runs from that directory, so it can `IO.FS.readFile` them by their package-relative path. Typical use: fixture `.dat` / `.txt` / `.json` inputs the entry processes.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
@@ -617,6 +674,8 @@ def _lean_main_test_impl(ctx):
     for src, rel in data_paths:
         lines.append("stage\t" + src.path + "\t" + rel)
     lines.append(_forbid_sorry_line(ctx))
+    jobs = _compile_jobs(ctx, len(rel_paths))
+    lines.append(_jobs_line(jobs))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
@@ -633,6 +692,7 @@ def _lean_main_test_impl(ctx):
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanMainTest",
+        resource_set = _resource_set(jobs),
         progress_message = "Lean main test %s" % name,
     )
 
@@ -659,6 +719,7 @@ lean_main_test = rule(
             doc = "Non-Lean files staged at their workspace-relative path in the action's work directory. The Lean entry runs from that directory, so it can `IO.FS.readFile` them.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
@@ -715,6 +776,8 @@ def _lean_library_impl(ctx):
         lines.append("output\t" + rel + "\t" + olean.path)
 
     lines.append(_forbid_sorry_line(ctx))
+    jobs = _compile_jobs(ctx, len(units))
+    lines.append(_jobs_line(jobs))
     lines.append(_module_system_line(ctx))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
@@ -730,6 +793,7 @@ def _lean_library_impl(ctx):
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanLibrary",
+        resource_set = _resource_set(jobs),
         progress_message = "Lean library %s" % name,
     )
 
@@ -755,6 +819,7 @@ lean_library = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "module_system": _MODULE_SYSTEM_ATTR,
+        "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
@@ -814,6 +879,8 @@ def _lean_binary_impl(ctx):
         lines.append("module\t" + rel)
         lines.append("output\t" + rel + "\t" + olean.path)
     lines.append(_forbid_sorry_line(ctx))
+    jobs = _compile_jobs(ctx, len(units))
+    lines.append(_jobs_line(jobs))
     lines.append(_module_system_line(ctx))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
@@ -828,6 +895,7 @@ def _lean_binary_impl(ctx):
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanBinary",
+        resource_set = _resource_set(jobs),
         progress_message = "Lean binary %s" % name,
     )
 
@@ -886,6 +954,7 @@ lean_binary = rule(
         "deps": attr.label_list(providers = [LeanInfo]),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "module_system": _MODULE_SYSTEM_ATTR,
+        "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
@@ -1166,6 +1235,8 @@ def _lean_axiom_test_impl(ctx):
     lines.append("stage\t" + audit_src.path + "\t" + _AUDIT_MODULE + ".lean")
     lines.append("module\t" + _AUDIT_MODULE + ".lean")
     lines.append(_forbid_sorry_line(ctx))
+    jobs = _compile_jobs(ctx, len(rel_paths) + 1)
+    lines.append(_jobs_line(jobs))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
@@ -1181,6 +1252,7 @@ def _lean_axiom_test_impl(ctx):
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanAxiomTest",
+        resource_set = _resource_set(jobs),
         progress_message = "Lean axiom audit %s" % name,
     )
 
@@ -1233,6 +1305,7 @@ lean_axiom_test = rule(
                   "reports it. An empty list allows NOTHING.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",

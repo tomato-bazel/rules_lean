@@ -24,6 +24,28 @@ the target keeps `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig`
 beside each `X.olean`, which importers need. A target whose sources don't match
 the attribute fails with a message that names the file.
 
+Independent files of one target compile at the same time. A target was
+compiled one file after another, however many cores the machine had. Now up to
+`--@rules_lean//lean:compile_jobs` files (default 4, at most 8) compile at
+once, each as soon as the files it imports are done, and the action tells
+Bazel how many cores it uses. Twelve files of sixty small theorems each: 19 s
+before, 9 s after on four cores. Diagnostics still print in dependency order.
+Set the flag to 1 for the old behaviour.
+
+Lean actions take about a quarter less of the toolchain as input. The
+toolchain's `:runtime` files are now what `lean` reads: itself, its shared
+libraries and the compiled standard library. Static libraries, `.ilean` files,
+headers, the bundled clang and the other tools in `bin/` are left out (3.5 GB
+down to 2.6 GB and 16,061 files down to 13,297 for Lean 4.37.0), which matters
+most where inputs are uploaded or checked for remote execution. The whole
+distribution is still there as `@lean_dist_<version>//:everything`.
+
+The `forbid_sorry` check reads only the target's own compiled files. It loaded
+every module the target imports, which took several hundred megabytes and
+seconds for a target that imports `Lean`, and far more with Mathlib. If the
+check cannot finish, the build fails and says so, and no longer reports it as
+a `sorry`.
+
 The scratch directory of an action is removed before it is used. Without a
 sandbox it survived between builds, and the `.olean` of a deleted source still
 satisfied an `import`.

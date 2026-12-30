@@ -6,11 +6,20 @@ them refers to `sorryAx`. It looks at the compiled result, not at compiler
 output, so it cannot be silenced from a source file: `set_option warn.sorry
 false` hides the warning and leaves the `sorryAx` in the declaration.
 
+Each `.olean` is read by itself, without the modules it imports. That keeps the
+cost in step with the target's own size: a library that imports Mathlib is
+checked without loading Mathlib. A `module` keeps the bodies of its theorems in
+`X.olean.private`, so that file and `X.olean.server` are read too when they
+exist.
+
 It does not see an `example`, which leaves nothing behind once it is checked.
 The driver's scan of the warning text covers those.
 
-Run as `lean --run sorry_check.lean <file listing one module name per line>`,
-with LEAN_PATH pointing at the compiled modules.
+Run as `lean --run sorry_check.lean <list>`. Each line of the list is a module
+name, a tab, and the path of its `.olean`.
+
+Exit code 0: nothing found. 1: declarations found, listed on stderr. 2: the
+check itself could not run.
 -/
 import Lean
 
@@ -27,27 +36,23 @@ private def refersToSorry (ci : ConstantInfo) : Bool :=
 unsafe def main (args : List String) : IO UInt32 := do
   let some listFile := args.head?
     | do IO.eprintln "sorry_check: usage: sorry_check <module list>"; return 2
-  let own := ((← IO.FS.readFile ⟨listFile⟩).splitOn "\n").filter (· != "") |>.map String.toName
-  -- The toolchain root is two levels above the running `lean`. `findSysroot`
-  -- would look for `lean` on PATH, and an action has no such PATH.
-  let some sysroot := (← IO.appPath).parent.bind (·.parent)
-    | do IO.eprintln "sorry_check: cannot find the toolchain next to lean"; return 2
-  initSearchPath sysroot (← addSearchPathFromEnv {})
-  let mut covered : List Name := []
-  let mut bad : List (Name × Name) := []
-  -- Two modules of one target need not be importable together (two tests can
-  -- both define `main`), so each is loaded by itself. A module that an earlier
-  -- load already brought in is not loaded again.
-  for m in own do
-    if covered.contains m then continue
-    let env ← importModules #[{ module := m }] {}
-    let names := env.header.moduleNames
-    for i in [0:names.size] do
-      let n := names[i]!
-      if own.contains n && !covered.contains n then
-        covered := n :: covered
-        for ci in env.header.moduleData[i]!.constants do
-          if refersToSorry ci then bad := (n, ci.name) :: bad
+  let mut bad : List (String × String) := []
+  for line in (← IO.FS.readFile ⟨listFile⟩).splitOn "\n" do
+    let [name, olean] := line.splitOn "\t" | continue
+    let mut parts : Array System.FilePath := #[⟨olean⟩]
+    for ext in [".server", ".private"] do
+      if ← (⟨olean ++ ext⟩ : System.FilePath).pathExists then
+        parts := parts.push ⟨olean ++ ext⟩
+    let read ← readModuleDataParts parts
+    let mut seen : List String := []
+    for (data, _) in read do
+      for ci in data.constants do
+        -- The files stay mapped until the process ends: names found in them
+        -- are still in use when the report is printed.
+        let n := ci.name.toString
+        if refersToSorry ci && !seen.contains n then
+          seen := n :: seen
+          bad := (name, n) :: bad
   if bad.isEmpty then return 0
   IO.eprintln "sorry_check: FAILED — these declarations depend on `sorry`:"
   for (m, c) in bad.reverse do

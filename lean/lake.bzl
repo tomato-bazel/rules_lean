@@ -119,8 +119,31 @@ package(default_visibility = ["//visibility:public"])
 
 filegroup(name = "lean_bin", srcs = ["lean_toolchain/bin/lean"])
 
+# What `lean` reads when it compiles or runs a module: itself, its shared
+# libraries and the compiled standard library. Left out are the files only a
+# linker, an editor or Lake needs (static libraries, `.ilean`, headers, the
+# bundled clang and LLVM, the other tools in bin/), about a quarter of the
+# toolchain's bytes. They are in `:everything`.
 filegroup(
     name = "runtime",
+    srcs = glob(
+        [
+            "lean_toolchain/lib/lean/**",
+            # macOS keeps the C++ runtime that `lean` loads beside lib/lean.
+            "lean_toolchain/lib/*.dylib",
+        ],
+        exclude = [
+            "lean_toolchain/lib/lean/**/*.a",
+            "lean_toolchain/lib/lean/**/*.ilean",
+            "lean_toolchain/lib/libLLVM*",
+            "lean_toolchain/lib/libclang*",
+        ],
+        allow_empty = True,
+    ) + ["lean_toolchain/bin/lean"],
+)
+
+filegroup(
+    name = "everything",
     srcs = glob(
         [
             "lean_toolchain/bin/**",

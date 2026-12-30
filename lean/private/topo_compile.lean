@@ -27,6 +27,7 @@ at the exec root or the run step `cwd`s into the work dir.
   entry     <rel>                 (0/1; after compiling, `--run` this module)
   stdout    <dest>                (0/1; with `entry`, capture its stdout here)
   forbid_sorry <0|1>              (0/1; treat a `sorry` warning as an error)
+  jobs      <n>                   (0/1; how many modules to compile at once)
   module_system <0|1>             (0/1; the outputs are `module` sources)
   sorry_check <file>              (0/1; with forbid_sorry, the program that reads
                                    the compiled modules for `sorryAx`)
@@ -170,6 +171,7 @@ structure Job where
   forbidSorry : Bool := false
   sorryCheck : String := ""
   moduleSystem : Bool := false
+  jobs : Nat := 1
   leanPaths : List String := []
   stages : List (String × String) := []   -- (src, rel)
   modules : List String := []              -- rels to compile
@@ -185,6 +187,7 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["entry", v] => j := { j with entry := some v }
     | ["stdout", v] => j := { j with stdout := some v }
     | ["forbid_sorry", v] => j := { j with forbidSorry := v == "1" }
+    | ["jobs", v] => j := { j with jobs := v.toNat?.getD 1 }
     | ["module_system", v] => j := { j with moduleSystem := v == "1" }
     | ["sorry_check", v] => j := { j with sorryCheck := v }
     | ["leanpath", v] => j := { j with leanPaths := j.leanPaths ++ [v] }
@@ -193,6 +196,45 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["output", rel, dst] => j := { j with outputs := j.outputs ++ [(rel, dst)] }
     | _ => pure ()
   return j
+
+/-- What the compile workers share. -/
+structure Sched where
+  pending : List String                                   -- module names not started
+  running : Nat := 0
+  done : List String := []
+  failed : Bool := false
+  results : List (String × String × IO.Process.Output) := []  -- (module, rel, output)
+
+/--
+One compile worker. It takes any pending module whose imports from this target
+are all done, compiles it and repeats. It stops when nothing is pending, or
+when a compile has failed: modules already running finish, no new one starts.
+-/
+private partial def worker (state : IO.Ref Sched) (mods : List String)
+    (impsOf : String → List String) (nameToRel : List (String × String))
+    (compileOne : String → IO IO.Process.Output) : IO Unit := do
+  let pick ← state.modifyGet fun st =>
+    if st.failed then (some none, st)
+    else
+      match st.pending.find? fun m => (impsOf m).all fun d => st.done.contains d || !mods.contains d with
+      | some m => (some (some m), { st with pending := st.pending.filter (· != m), running := st.running + 1 })
+      | none => if st.pending.isEmpty then (some none, st) else (none, st)
+  match pick with
+  | some none => return
+  | none =>
+    -- Something is pending but waits for a module another worker is compiling.
+    IO.sleep 5
+    worker state mods impsOf nameToRel compileOne
+  | some (some m) =>
+    let rel := (nameToRel.find? (·.1 == m)).map (·.2) |>.getD m
+    let r ← try compileOne rel catch e =>
+      pure { exitCode := 1, stdout := "", stderr := s!"topo_compile: cannot run lean: {e}\n" }
+    state.modify fun st => { st with
+      running := st.running - 1
+      done := m :: st.done
+      failed := st.failed || r.exitCode != 0
+      results := (m, rel, r) :: st.results }
+    worker state mods impsOf nameToRel compileOne
 
 def main (args : List String) : IO UInt32 := do
   let some manifest := args.head?
@@ -224,26 +266,40 @@ def main (args : List String) : IO UInt32 := do
   | .error e => do IO.eprintln s!"topo_compile: {e}"; return 1
   | .ok order =>
     let nameToRel := j.modules.map fun rel => (modName rel, rel)
-    -- 3. Compile in dependency order (abs paths, so cwd is irrelevant here).
+    -- 3. Compile. A module starts as soon as everything it imports from this
+    --    target is done, and up to `jobs` of them run at once. Diagnostics are
+    --    kept and printed afterwards in dependency order, so the output of a
+    --    build does not depend on which module happened to finish first.
+    let compileOne := fun (rel : String) => IO.Process.output {
+      cmd := leanBin
+      args := #["--root=" ++ work, "-o", work ++ "/" ++ oleanRel rel, work ++ "/" ++ rel]
+      env := #[("LEAN_PATH", some leanPath)]
+    }
+    let state ← IO.mkRef ({ pending := order } : Sched)
+    let workers ← (List.range (max 1 (min j.jobs order.length))).mapM fun _ =>
+      IO.asTask (prio := .dedicated) (worker state mods impsOf nameToRel compileOne)
+    for w in workers do
+      match ← IO.wait w with
+      | .ok () => pure ()
+      | .error e => do IO.eprintln s!"topo_compile: {e}"; return 1
+    let st ← state.get
     let mut sorries : List String := []
+    let mut failed : List String := []
     for m in order do
-      if let some (_, rel) := nameToRel.find? (·.1 == m) then
-        let r ← IO.Process.output {
-          cmd := leanBin
-          args := #["--root=" ++ work, "-o", work ++ "/" ++ oleanRel rel, work ++ "/" ++ rel]
-          env := #[("LEAN_PATH", some leanPath)]
-        }
+      if let some (_, rel, r) := st.results.find? (·.1 == m) then
         -- ALWAYS forward diagnostics, not just on failure. `lean` exits 0 on a
         -- `sorry` and on `#print axioms`, so discarding output on success threw
         -- away the two things a proof build most needs to say. stderr, never
         -- stdout: `lean_emit` captures the driver's stdout as the artifact.
         if !r.stdout.isEmpty then IO.eprint r.stdout
         if !r.stderr.isEmpty then IO.eprint r.stderr
-        if r.exitCode != 0 then
-          IO.eprintln s!"topo_compile: lean failed on {rel}"
-          return 1
+        if r.exitCode != 0 then failed := failed ++ [rel]
         if containsSorryWarning r.stdout || containsSorryWarning r.stderr then
           sorries := sorries ++ [rel]
+    if !failed.isEmpty then
+      for rel in failed do
+        IO.eprintln s!"topo_compile: lean failed on {rel}"
+      return 1
 
     -- Reported after the whole tree compiles, so one run names every offending
     -- module rather than only the first.
@@ -255,11 +311,12 @@ def main (args : List String) : IO UInt32 := do
         "Set forbid_sorry = False on the target to allow it.")
       return 1
 
-    -- The compiled modules themselves, read for `sorryAx`. Importers first, so
-    -- that one load usually covers the whole target.
+    -- The compiled modules themselves, read for `sorryAx`.
     if j.forbidSorry && !j.sorryCheck.isEmpty then
       let list := work ++ "/.rules_lean_sorry_check"
-      IO.FS.writeFile (fp list) (String.intercalate "\n" order.reverse ++ "\n")
+      let entries := order.filterMap fun m =>
+        (nameToRel.find? (·.1 == m)).map fun (_, rel) => m ++ "\t" ++ work ++ "/" ++ oleanRel rel
+      IO.FS.writeFile (fp list) (String.intercalate "\n" entries ++ "\n")
       let r ← IO.Process.output {
         cmd := leanBin
         args := #["--run", abs j.sorryCheck, list]
@@ -267,9 +324,14 @@ def main (args : List String) : IO UInt32 := do
       }
       if !r.stdout.isEmpty then IO.eprint r.stdout
       if !r.stderr.isEmpty then IO.eprint r.stderr
-      if r.exitCode != 0 then
+      if r.exitCode == 1 then
         IO.eprintln ("topo_compile: a `sorry` is an unproved theorem that type-checks. " ++
           "Set forbid_sorry = False on the target to allow it.")
+        return 1
+      if r.exitCode != 0 then
+        -- Not a finding: the check did not finish (killed for memory, say).
+        -- Fail all the same, because an unchecked target must not pass.
+        IO.eprintln s!"topo_compile: the sorry check did not finish (exit code {r.exitCode}). Nothing was found; the build fails because the target could not be checked."
         return 1
 
     -- 4. Publish declared oleans, and for a `module` the files Lean writes
