@@ -249,6 +249,30 @@ lean_prebuilt_library(<a href="#lean_prebuilt_library-name">name</a>, <a href="#
 | <a id="lean_prebuilt_library-path_marker"></a>path_marker |  Anchor file inside the import-root directory. The marker's parent is the LEAN_PATH entry.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
 
+<a id="lean_reject_test"></a>
+
+## lean_reject_test
+
+<pre>
+load("@rules_lean//lean:lean.bzl", "lean_reject_test")
+
+lean_reject_test(<a href="#lean_reject_test-name">name</a>, <a href="#lean_reject_test-deps">deps</a>, <a href="#lean_reject_test-src">src</a>, <a href="#lean_reject_test-expected_errors">expected_errors</a>, <a href="#lean_reject_test-lean_options">lean_options</a>)
+</pre>
+
+Pass only if Lean refuses `src` with the expected message. The test fails if the file compiles, if Lean prints other errors but not the expected ones, if an import cannot be loaded, or if Lean crashes. Use it to show that a model rules out what it should: each wrong variant is its own cached action.
+
+**ATTRIBUTES**
+
+
+| Name  | Description | Type | Mandatory | Default |
+| :------------- | :------------- | :------------- | :------------- | :------------- |
+| <a id="lean_reject_test-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="lean_reject_test-deps"></a>deps |  Compiled Lean libraries the source imports. They are built once and shared, so many small variants of one large model each cost only their own lines.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
+| <a id="lean_reject_test-src"></a>src |  The Lean source that must be refused.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="lean_reject_test-expected_errors"></a>expected_errors |  Text that Lean's output must contain, every entry of it (e.g. `["type mismatch"]`). It is what tells the refusal you meant from any other: a file that fails for another reason does not pass. An empty list is an error.   | List of strings | required |  |
+| <a id="lean_reject_test-lean_options"></a>lean_options |  Options as `name=value`, passed to `lean` as `-Dname=value`.   | List of strings | optional |  `[]`  |
+
+
 <a id="lean_test"></a>
 
 ## lean_test
