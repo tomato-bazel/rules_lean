@@ -23,7 +23,7 @@ workspaces, `lake build` produces oleans from source.
 
 Use via the module extension:
 
-    lake = use_extension("@tbzl_rules_lean//lean:lake.bzl", "lake")
+    lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
     lake.workspace(
         name = "lake_deps",
         lean_toolchain = "//:lean-toolchain",
@@ -113,7 +113,7 @@ def _download_lean(rctx, version, platform):
 # version and wires each workspace to it. Without this, N lake.workspace tags ×
 # M output bases each carry a full toolchain (the source of the multi-GB blowup).
 _DIST_BUILD = '''\
-load("@tbzl_rules_lean//lean:lean.bzl", "lean_toolchain")
+load("@rules_lean//lean:lean.bzl", "lean_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -140,7 +140,7 @@ lean_toolchain(
 toolchain(
     name = "lean_toolchain_def",
     toolchain = ":lean_toolchain",
-    toolchain_type = "@tbzl_rules_lean//lean:toolchain_type",
+    toolchain_type = "@rules_lean//lean:toolchain_type",
 )
 
 # Lake binary, exposed so each lake.workspace can find it (fetch-time `lake` runs)
@@ -237,7 +237,7 @@ def _write_package_markers(rctx, packages):
 def _generate_build_file(rctx, packages):
     """Emit a BUILD.bazel exposing the toolchain + one prebuilt_library per package."""
     lines = [
-        'load("@tbzl_rules_lean//lean:lean.bzl", "lean_prebuilt_library")',
+        'load("@rules_lean//lean:lean.bzl", "lean_prebuilt_library")',
         "",
         'package(default_visibility = ["//visibility:public"])',
         "",
@@ -248,7 +248,7 @@ def _generate_build_file(rctx, packages):
         "toolchain(",
         '    name = "lean_toolchain_def",',
         '    toolchain = "{tc}",'.format(tc = str(rctx.attr.lean_dist_toolchain)),
-        '    toolchain_type = "@tbzl_rules_lean//lean:toolchain_type",',
+        '    toolchain_type = "@rules_lean//lean:toolchain_type",',
         ")",
         "",
         "alias(",
@@ -468,7 +468,7 @@ def _lake_workspace_impl(rctx):
 def _build_ruleslean_library(rctx, env):
     """Stage the RulesLean library source and build it with the consumer's Lean toolchain.
 
-    The library at @tbzl_rules_lean//lean/lib/ ships its own lakefile and Lake project.
+    The library at @rules_lean//lean/lib/ ships its own lakefile and Lake project.
     We stage it into `ruleslean_lib/` (a sibling of `lake_ws/`) and invoke
     `lake build oleanImports` to compile both the library and the CLI executable.
 
@@ -497,9 +497,9 @@ def _build_ruleslean_library(rctx, env):
     output base, not per build.
     """
 
-    # The library lives at @tbzl_rules_lean//lean/lib/. We need the whole directory;
+    # The library lives at @rules_lean//lean/lib/. We need the whole directory;
     # rctx.path() on the lakefile gives us a starting point, then copy the tree.
-    lakefile_path = rctx.path(Label("@tbzl_rules_lean//lean/lib:lakefile.lean"))
+    lakefile_path = rctx.path(Label("@rules_lean//lean/lib:lakefile.lean"))
     src_dir = str(lakefile_path.dirname)
 
     cp = rctx.execute(["cp", "-RL", src_dir, "ruleslean_lib"])

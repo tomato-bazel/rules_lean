@@ -1,4 +1,4 @@
-load("@tbzl_rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_library", "lean_test")
+load("@rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_library", "lean_test")
 
 # `lean_axiom_test`, and the `forbid_sorry` gate, with their failure paths.
 #

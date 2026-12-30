@@ -1,3 +1,2 @@
-# Modules of their own: see the MODULE.bazel in each.
-compat
+# A module of its own: see e2e/smoke/MODULE.bazel.
 e2e

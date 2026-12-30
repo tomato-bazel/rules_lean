@@ -200,9 +200,6 @@ jobs:
           repository-cache: true
       - run: bazel test //... --test_output=errors
         working-directory: e2e/smoke
-      # The old name, rules_lean, next to the new one.
-      - run: bazel test //... --test_output=errors
-        working-directory: e2e/old_name
 
   gate:
     name: rules gate

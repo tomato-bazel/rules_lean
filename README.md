@@ -24,9 +24,9 @@ common --registry=https://bcr.bazel.build/
 Then in `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "tbzl_rules_lean", version = "0.8.0")
+bazel_dep(name = "rules_lean", version = "0.7.5")
 
-lake = use_extension("@tbzl_rules_lean//lean:lake.bzl", "lake")
+lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
 lake.workspace(
     name = "lake_deps",
     lean_toolchain  = "//:lean-toolchain",
@@ -36,10 +36,6 @@ lake.workspace(
 use_repo(lake, "lake_deps")
 register_toolchains("@lake_deps//:lean_toolchain_def")
 ```
-
-Before 0.8.0 this module was called `rules_lean`. To keep `@rules_lean` in your labels, add
-`repo_name = "rules_lean"` to the `bazel_dep`. In registry.tbzl.dev, `rules_lean` 0.8.0
-forwards to this module, so both names work in one build ([compat](compat/rules_lean)).
 
 ## Quick start
 
@@ -72,7 +68,7 @@ lake update     # produces lake-manifest.json with all transitive revs pinned
 Now any `BUILD.bazel` can typecheck Lean code against the resolved packages:
 
 ```python
-load("@tbzl_rules_lean//lean:lean.bzl", "lean_test")
+load("@rules_lean//lean:lean.bzl", "lean_test")
 
 lean_test(
     name  = "smoke",
@@ -102,7 +98,7 @@ was proved: `sorry` is a warning, `lean` exits 0 on it, and until 0.7.0 that
 warning was discarded. Two rules close the gap, and neither needs Mathlib.
 
 ```python
-load("@tbzl_rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_test")
+load("@rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_test")
 
 # `forbid_sorry` defaults True — an admitted goal anywhere in `srcs` is red.
 lean_test(
