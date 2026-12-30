@@ -4,7 +4,7 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
-## Unreleased
+## 0.8.0 — a sorry gate that cannot be silenced, the module system, faster builds
 
 `forbid_sorry` now reads the compiled modules. After a target compiles, a small
 Lean program loads its modules and fails if any declaration refers to
