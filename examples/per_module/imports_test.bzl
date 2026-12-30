@@ -29,4 +29,9 @@ def _reads_headers_impl(ctx):
 _reads_headers_test = unittest.make(_reads_headers_impl)
 
 def imports_test_suite(name):
+    """Declares the tests of the header reader.
+
+    Args:
+      name: name of the test suite.
+    """
     unittest.suite(name, _reads_headers_test)

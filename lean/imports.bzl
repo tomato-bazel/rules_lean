@@ -75,6 +75,12 @@ def parse_imports(text):
     `import X`, `public import X`, `meta import X`, `import all X` and their
     combinations. It ends at the first word that is none of these, so an
     `import` further down, in a string or a doc comment, is not taken for one.
+
+    Args:
+      text: the contents of a `.lean` file.
+
+    Returns:
+      The imported module names, in the order written.
     """
     words = [
         w
@@ -97,7 +103,7 @@ def parse_imports(text):
             break
     return imports
 
-def _walk_lean_files(rctx, root):
+def _walk_lean_files(root):
     """All `.lean` files under `root`, as paths relative to it, without `.lake`."""
     found = []
     todo = [(root, "")]
@@ -126,7 +132,7 @@ def _lean_import_table_impl(rctx):
         root = rctx.path(build_file).dirname
         if hasattr(rctx, "watch_tree"):
             rctx.watch_tree(root)
-        files = _walk_lean_files(rctx, root)
+        files = _walk_lean_files(root)
         by_module = {f[:-len(".lean")].replace("/", "."): f for f in files}
         table = {}
         for f in files:

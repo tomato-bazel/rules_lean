@@ -1,7 +1,9 @@
-load("//lean/private:imports_test.bzl", "imports_test_suite")
 load("@lean_imports_examples//:imports.bzl", "MODULE_IMPORTS")
 load("@rules_lean//lean:lean.bzl", "lean_library", "lean_test")
+load(":imports_test.bzl", "imports_test_suite")
 
+# A library compiled one file per action. The table of imports comes from the
+# `lean_imports` extension (see MODULE.bazel), which reads the sources' headers.
 lean_library(
     name = "chain",
     srcs = glob(["Chain/*.lean"]),
