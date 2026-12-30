@@ -457,6 +457,7 @@ def _generate_action_package(rctx, pkg, packages, action_packages):
     lines += [
         "    },",
         "    module_system = {},".format(repr(module_files > 0)),
+        "    native = {},".format(repr(pkg in rctx.attr.native_packages)),
         '    visibility = ["//visibility:public"],',
         "    deps = {},".format(repr(sorted(deps))),
         ")",
@@ -677,6 +678,11 @@ def _lake_workspace_impl(rctx):
     for pkg in action_packages:
         if pkg not in packages:
             fail("rules_lean: action_packages names {}, which is not a package of this workspace (it has {})".format(pkg, packages))
+    for pkg in rctx.attr.native_packages:
+        if pkg not in action_packages:
+            fail(("rules_lean: native_packages names {pkg}, which is not in action_packages ({have}). " +
+                  "Only a package compiled by Bazel can be linked into a native executable; " +
+                  "add {pkg} to action_packages too.").format(pkg = pkg, have = action_packages))
     if not packages:
         # Dep-free workspace: the lakefile declares no `require`s because the
         # project's Lean sources import only Lean 4 core (no mathlib/batteries).
@@ -964,6 +970,13 @@ lake_workspace = repository_rule(
                   "package with thousands of files and its own download of compiled " +
                   "files, such as Mathlib, is better left to that download.",
         ),
+        "native_packages": attr.string_list(
+            default = [],
+            doc = "Packages of `action_packages` that a `lean_binary(native = True)` " +
+                  "can link. Each gets `native = True` on its library: Lean's C for " +
+                  "every source file is kept, and compiled when an executable needs " +
+                  "it. A package they require must be listed as well.",
+        ),
         "lean_dist_platform_toolchains": attr.label_keyed_string_dict(
             default = {},
             doc = "The `lean_toolchain` of each platform's distribution, keyed to its " +
@@ -1072,6 +1085,7 @@ def _lake_extension_impl(mctx):
             lake_manifest = tag.lake_manifest,
             allow_source_build = tag.allow_source_build,
             action_packages = tag.action_packages,
+            native_packages = tag.native_packages,
             cache_roots = tag.cache_roots,
             olean_cache = tag.olean_cache,
             olean_cache_packages = tag.olean_cache_packages,
@@ -1145,6 +1159,11 @@ _workspace_tag = tag_class(attrs = {
         default = [],
         doc = "Packages to compile with Bazel actions, one per source file, and not " +
               "with `lake build` while the repository is fetched. See the repo rule's attr.",
+    ),
+    "native_packages": attr.string_list(
+        default = [],
+        doc = "Packages of `action_packages` that a `lean_binary(native = True)` can " +
+              "link. See the repo rule's attr.",
     ),
     "cache_roots": attr.string_list(
         default = [],

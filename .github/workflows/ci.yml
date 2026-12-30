@@ -243,7 +243,7 @@ jobs:
   lake_action_packages:
     name: lake package compiled by actions (batteries)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: bazel-contrib/setup-bazel@0.10.0
@@ -251,7 +251,11 @@ jobs:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}-lake-actions
           repository-cache: true
-      - run: bazel test //examples/batteries_smoke:smoke_actions_test --test_output=errors
+      # sort_runs_test links Batteries into a native executable and runs it.
+      - run: |
+          bazel test --test_output=errors \
+            //examples/batteries_smoke:smoke_actions_test \
+            //examples/batteries_smoke:sort_runs_test
 
   # RulesLean Lean library version compatibility. Builds lean/lib/ against
   # multiple Lean toolchains via elan (auto-installs the version pinned in

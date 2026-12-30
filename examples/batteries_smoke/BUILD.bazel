@@ -1,5 +1,6 @@
 load("@lake_deps_smoke//:packages.bzl", "LAKE_PACKAGES")
-load("@rules_lean//lean:lean.bzl", "lean_test")
+load("@rules_lean//lean:lean.bzl", "lean_binary", "lean_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -31,4 +32,22 @@ lean_test(
     srcs = ["Smoke.lean"],
     entry = "Smoke.lean",
     deps = ["@lake_deps_actions//:batteries"],
+)
+
+# A native executable that links the package: `native_packages` in
+# MODULE.bazel keeps Lean's C for every Batteries file, which is compiled
+# and linked in here.
+lean_binary(
+    name = "sort",
+    srcs = ["Sort.lean"],
+    entry = "Sort.lean",
+    native = True,
+    deps = ["@lake_deps_actions//:batteries"],
+)
+
+sh_test(
+    name = "sort_runs_test",
+    srcs = ["sort_runs_test.sh"],
+    args = ["$(rootpath :sort)"],
+    data = [":sort"],
 )

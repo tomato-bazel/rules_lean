@@ -234,8 +234,22 @@ lean_binary(
 ```
 
 It starts at once and needs no Lean at run time. Every library it depends on
-needs `native = True`; Lake packages cannot be linked this way yet. See
-[`examples/native`](examples/native).
+needs `native = True`. See [`examples/native`](examples/native).
+
+A Lake package can be linked too, when Bazel compiles it: name it in both
+`action_packages` and `native_packages` of `lake.workspace`.
+
+```starlark
+lake.workspace(
+    name = "lake_deps",
+    action_packages = ["batteries"],
+    native_packages = ["batteries"],
+    ...
+)
+```
+
+A package that Lake builds while the repository is fetched, such as Mathlib
+with its downloaded compiled files, cannot be linked this way.
 
 ### Showing that a file is refused
 
