@@ -4,7 +4,7 @@ Bazel rules for [Lean 4](https://lean-lang.org/), with native [Lake](https://git
 integration that reuses Mathlib's upstream Reservoir cache instead of forcing
 each consumer to self-host a multi-gigabyte olean tarball.
 
-- **rules**: `lean_test`, `lean_axiom_test`, `lean_emit`, `lean_library`, `lean_binary`, `lean_prebuilt_library`, `lean_toolchain` — see [docs/lean.md](docs/lean.md).
+- **rules**: `lean_test`, `lean_axiom_test`, `lean_reject_test`, `lean_emit`, `lean_library`, `lean_binary`, `lean_prebuilt_library`, `lean_toolchain` — see [docs/lean.md](docs/lean.md).
 - **proof gates** (0.7.0): a `sorry` fails the build (`forbid_sorry`, default `True`), and `lean_axiom_test` fails it when a theorem's transitive axiom dependencies leave an allowlist. See [Gating a proof](#gating-a-proof).
 - **lake integration**: `lake_workspace` repository rule + `lake` module extension — see [docs/lake.md](docs/lake.md).
 - **proofs about Rust**: scripts and a GitHub action that read Rust into Lean with Charon and Aeneas — see [rust_proofs](rust_proofs/README.md).
@@ -175,6 +175,25 @@ fault.
 
 See [`examples/axiom_audit`](examples/axiom_audit) for all three, with the negative
 tests that prove each gate actually fires.
+
+### Showing that a file is refused
+
+A model is only as good as what it rules out. `lean_reject_test` passes only
+when Lean refuses a file, and with the message you expect:
+
+```python
+lean_reject_test(
+    name = "wrong_variant_is_refused_test",
+    src = "WrongVariant.lean",
+    deps = [":model"],
+    expected_errors = ["type mismatch"],
+)
+```
+
+It fails if the file compiles, if Lean gives other errors but not the expected
+one, if an import is missing, or if Lean crashes. The model is compiled once,
+as a `lean_library`, and each variant is its own cached action. See
+[`examples/reject`](examples/reject).
 
 ## How it works
 

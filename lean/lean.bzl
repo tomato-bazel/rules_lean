@@ -1503,3 +1503,91 @@ lean_axiom_test = rule(
           "theorem, and of every declaration in the named modules, are inside " +
           "`allowed_axioms`.",
 )
+
+def _lean_reject_test_impl(ctx):
+    tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
+    name = ctx.label.name
+    src = ctx.file.src
+    rel = _module_path(src.short_path, src.owner.package)
+
+    if not ctx.attr.expected_errors:
+        fail("lean_reject_test: `expected_errors` is empty. Without the message to " +
+             "expect, a file refused for any other reason (a typo, a missing import) " +
+             "would pass. Give the text Lean should print.")
+    for text in ctx.attr.expected_errors:
+        if not text or "\t" in text or "\n" in text:
+            fail("lean_reject_test: an expected error must be one line of text without tabs; got %r" % text)
+
+    dep_markers, dep_files = _collect_dep_lean_info(ctx.attr.deps)
+    dep_marker_dirs = [m.path[:m.path.rfind("/")] for m in dep_markers.to_list()]
+
+    manifest = ctx.actions.declare_file(name + ".topo_manifest")
+    marker = ctx.actions.declare_file(name + ".refused_ok")
+    lines = [
+        "lean\t" + tc.lean.path,
+        "work\t" + manifest.path + ".work",
+        "marker\t" + marker.path,
+        "stage\t" + src.path + "\t" + rel,
+        "module\t" + rel,
+        "expect_failure\t" + rel,
+    ]
+    lines += ["expect_error\t" + text for text in ctx.attr.expected_errors]
+    lines += ["lean_arg\t-D" + option for option in ctx.attr.lean_options]
+    lines += _dep_manifest_lines(dep_files, dep_marker_dirs, {rel.split("/")[0]: True})
+
+    ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
+    ctx.actions.run(
+        executable = tc.lean,
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
+        outputs = [marker],
+        inputs = depset(
+            direct = _tools(ctx) + [manifest, tc.lean, src],
+            transitive = [tc.runtime, dep_files],
+        ),
+        mnemonic = "LeanRejectTest",
+        progress_message = "Lean must refuse %s" % name,
+    )
+
+    runner = ctx.actions.declare_file(name + ".sh")
+    ctx.actions.write(output = runner, is_executable = True, content = "#!/bin/sh\nexit 0\n")
+    return [DefaultInfo(
+        executable = runner,
+        runfiles = ctx.runfiles(files = [marker]),
+    )]
+
+lean_reject_test = rule(
+    implementation = _lean_reject_test_impl,
+    test = True,
+    attrs = {
+        "src": attr.label(
+            allow_single_file = [".lean"],
+            mandatory = True,
+            doc = "The Lean source that must be refused.",
+        ),
+        "deps": attr.label_list(
+            providers = [LeanInfo],
+            doc = "Compiled Lean libraries the source imports. They are built once and " +
+                  "shared, so many small variants of one large model each cost only " +
+                  "their own lines.",
+        ),
+        "expected_errors": attr.string_list(
+            mandatory = True,
+            doc = "Text that Lean's output must contain, every entry of it (e.g. " +
+                  "`[\"type mismatch\"]`). It is what tells the refusal you meant from " +
+                  "any other: a file that fails for another reason does not pass. An " +
+                  "empty list is an error.",
+        ),
+        "lean_options": attr.string_list(
+            default = [],
+            doc = "Options as `name=value`, passed to `lean` as `-Dname=value`.",
+        ),
+        "_driver": _DRIVER_ATTR,
+    },
+    toolchains = ["@rules_lean//lean:toolchain_type"],
+    doc = "Pass only if Lean refuses `src` with the expected message. The test fails " +
+          "if the file compiles, if Lean prints other errors but not the expected " +
+          "ones, if an import cannot be loaded, or if Lean crashes. Use it to show " +
+          "that a model rules out what it should: each wrong variant is its own " +
+          "cached action.",
+)

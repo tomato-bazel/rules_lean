@@ -35,6 +35,14 @@ at the exec root or the run step `cwd`s into the work dir.
   module_system <0|1>             (0/1; the outputs are `module` sources)
   sorry_check <file>              (0/1; with forbid_sorry, the program that reads
                                    the compiled modules for `sorryAx`)
+  expect_failure <rel>            (0/1; this module must be REFUSED by `lean`)
+  expect_error <text>             (0+; with expect_failure, text that the
+                                   compiler's output must contain)
+
+With `expect_failure` the action succeeds only if `lean` exits with 1, its
+code for a source it refuses, and prints every `expect_error` text. It fails
+if the module compiles, if `lean` ends any other way (a crash), or if what
+stopped it was a missing import and not the source itself.
 
 The work directory is removed first. Without a sandbox it survives between
 builds, and an `.olean` left by a module that has since been deleted would
@@ -178,6 +186,8 @@ structure Job where
   jobs : Nat := 1
   perModule : Bool := false                -- one action per source (`module_imports`)
   leanArgs : List String := []             -- extra arguments for every compile
+  expectFailure : Option String := none    -- rel of the module that must be refused
+  expectErrors : List String := []         -- text its diagnostics must contain
   leanPaths : List String := []
   stages : List (String × String) := []   -- (src, rel)
   modules : List String := []              -- rels to compile
@@ -198,6 +208,8 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["sorry_check", v] => j := { j with sorryCheck := v }
     | ["declared_imports", _, _] => j := { j with perModule := true }
     | ["lean_arg", v] => j := { j with leanArgs := j.leanArgs ++ [v] }
+    | ["expect_failure", v] => j := { j with expectFailure := some v }
+    | ["expect_error", v] => j := { j with expectErrors := j.expectErrors ++ [v] }
     | ["leanpath", v] => j := { j with leanPaths := j.leanPaths ++ [v] }
     | ["stage", src, rel] => j := { j with stages := j.stages ++ [(src, rel)] }
     | ["module", rel] => j := { j with modules := j.modules ++ [rel] }
@@ -294,6 +306,7 @@ def main (args : List String) : IO UInt32 := do
     let st ← state.get
     let mut sorries : List String := []
     let mut failed : List String := []
+    let mut refused := false
     for m in order do
       if let some (_, rel, r) := st.results.find? (·.1 == m) then
         -- ALWAYS forward diagnostics, not just on failure. `lean` exits 0 on a
@@ -302,6 +315,28 @@ def main (args : List String) : IO UInt32 := do
         -- stdout: `lean_emit` captures the driver's stdout as the artifact.
         if !r.stdout.isEmpty then IO.eprint r.stdout
         if !r.stderr.isEmpty then IO.eprint r.stderr
+        if j.expectFailure == some rel then
+          -- This module is meant to be refused. Anything else is a failure.
+          let out := r.stdout ++ r.stderr
+          let has := fun (t : String) => (out.splitOn t).length > 1
+          if r.exitCode == 0 then
+            IO.eprintln s!"topo_compile: FAILED: {rel} compiled, but it is expected to be refused."
+            return 1
+          if r.exitCode != 1 then
+            IO.eprintln s!"topo_compile: FAILED: lean ended with exit code {r.exitCode} on {rel}. That is not a refusal of the source (which is exit code 1), so nothing was shown."
+            return 1
+          for t in ["unknown module prefix", "unknown package", "object file '", "failed to read file"] do
+            if has t then
+              IO.eprintln s!"topo_compile: FAILED: {rel} was stopped by an import that could not be loaded, not by its own contents. Check deps."
+              return 1
+          let missing := j.expectErrors.filter fun t => !has t
+          if !missing.isEmpty then
+            IO.eprintln s!"topo_compile: FAILED: {rel} was refused, but not with the expected message. Missing from the output above:"
+            for t in missing do
+              IO.eprintln s!"  {t}"
+            return 1
+          refused := true
+          continue
         if r.exitCode != 0 then failed := failed ++ [rel]
         if containsSorryWarning r.stdout || containsSorryWarning r.stderr then
           sorries := sorries ++ [rel]
@@ -313,6 +348,15 @@ def main (args : List String) : IO UInt32 := do
           "`module_imports`. If the error above is an unknown module or a missing object file " ++
           "for another file of this target, the table lags behind the sources: generate it again.")
       return 1
+
+    if let some rel := j.expectFailure then
+      if !refused then
+        IO.eprintln s!"topo_compile: FAILED: {rel} was never compiled, so it was not shown to be refused."
+        return 1
+      -- Refused as expected. There is no compiled module to check or run.
+      if !j.marker.isEmpty then
+        IO.FS.writeFile (fp (abs j.marker)) "ok\n"
+      return 0
 
     -- Reported after the whole tree compiles, so one run names every offending
     -- module rather than only the first.

@@ -61,6 +61,19 @@ jobs:
           # Imports are read from the header, not from comments; and the
           # emit, regen and main-test rules, which no job ran before.
           bazel test //examples/header/... //examples/regen_smoke/... --test_output=errors
+          # Files that Lean must refuse, with the expected message.
+          bazel test //examples/reject/... --test_output=errors
+          for t in compiling_file_does_not_pass \
+                   other_error_does_not_pass \
+                   missing_import_does_not_pass; do
+            rc=0
+            bazel test "//examples/reject:$t" --test_output=errors || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              echo "::error::$t PASSED: lean_reject_test accepted what it must not."
+              exit 1
+            fi
+            echo "ok: $t failed as required (exit $rc)"
+          done
 
   # The proof gates, and — the part that matters — their FAILURE paths.
   #
@@ -169,6 +182,7 @@ jobs:
             //examples/header:all \
             //examples/olean_roundtrip:all \
             //examples/regen_smoke:all \
+            //examples/reject:all \
             //examples/shared_namespace:all
       - name: negative — each gate must FAIL
         run: |
@@ -178,7 +192,10 @@ jobs:
                    axiom_audit:silenced_sorry_is_rejected \
                    axiom_audit:whole_module_tightened_is_rejected \
                    axiom_audit:whole_module_missing_is_rejected \
-                   module_system:whole_module_axioms_is_rejected; do
+                   module_system:whole_module_axioms_is_rejected \
+                   reject:compiling_file_does_not_pass \
+                   reject:other_error_does_not_pass \
+                   reject:missing_import_does_not_pass; do
             rc=0
             bazel test $MODERN "//examples/$t" --test_output=errors || rc=$?
             if [ "$rc" -eq 0 ]; then

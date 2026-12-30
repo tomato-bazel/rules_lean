@@ -18,6 +18,12 @@ packages of plain Lean sources configured in `lakefile.toml`; the package's
 `lean_library` has a new attribute, `lean_options`: options as `name=value`,
 passed to `lean` as `-Dname=value` for every source of the library.
 
+`lean_reject_test` is a new rule: a test that passes only if Lean refuses a
+file, and with the expected message. It fails if the file compiles, if Lean
+gives other errors but not the expected ones, if an import cannot be loaded,
+or if Lean crashes. A model compiled once as a `lean_library` can then be
+checked against many wrong variants, each its own cached action.
+
 `lean_axiom_test` can audit whole modules. Its new attribute `modules` names
 modules, and every declaration in them is checked against the allowlist, so a
 theorem added later is covered without being named. A module that is not found

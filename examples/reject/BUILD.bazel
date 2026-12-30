@@ -1,0 +1,57 @@
+load("@rules_lean//lean:lean.bzl", "lean_library", "lean_reject_test")
+
+# `lean_reject_test`: variants of a model that Lean must REFUSE, each with the
+# message it must give. The model is compiled once, as a library; each variant
+# is its own action.
+#
+# As everywhere, a gate is worth what its negative test is worth, so the
+# targets named `_does_not_pass` must fail. They are `manual`, and CI runs them
+# and asserts the non-zero exit.
+
+lean_library(
+    name = "model",
+    srcs = ["Model/Basic.lean"],
+)
+
+lean_reject_test(
+    name = "wrong_type_is_refused_test",
+    src = "WrongType.lean",
+    # Lean versions differ on the capital letter, and the match is exact.
+    expected_errors = ["ype mismatch"],
+    deps = [":model"],
+)
+
+lean_reject_test(
+    name = "false_claim_is_refused_test",
+    src = "FalseClaim.lean",
+    expected_errors = ["FalseClaim.lean:4:"],
+    deps = [":model"],
+)
+
+# A file that compiles is not refused.
+lean_reject_test(
+    name = "compiling_file_does_not_pass",
+    src = "Fine.lean",
+    expected_errors = ["type mismatch"],
+    tags = ["manual"],
+    deps = [":model"],
+)
+
+# Refused, but for another reason than the one expected.
+lean_reject_test(
+    name = "other_error_does_not_pass",
+    src = "WrongType.lean",
+    expected_errors = ["unsolved goals"],
+    tags = ["manual"],
+    deps = [":model"],
+)
+
+# The file has a type error too, but what stops it is the import. That is not
+# evidence about the model, even when the expected text happens to match.
+lean_reject_test(
+    name = "missing_import_does_not_pass",
+    src = "BadImport.lean",
+    expected_errors = ["error"],
+    tags = ["manual"],
+    deps = [":model"],
+)
