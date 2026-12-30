@@ -328,7 +328,10 @@ def main (args : List String) : IO UInt32 := do
       let r ← IO.Process.output {
         cmd := leanBin
         args := #["--run", abs j.sorryCheck, list]
-        env := #[("LEAN_PATH", some leanPath)]
+        -- The check is a one-line file that imports its compiled module from
+        -- the directory it is in. It reads the target's files by path, so it
+        -- needs nothing else on LEAN_PATH.
+        env := #[("LEAN_PATH", (fp (abs j.sorryCheck)).parent.map (·.toString))]
       }
       if !r.stdout.isEmpty then IO.eprint r.stdout
       if !r.stderr.isEmpty then IO.eprint r.stderr

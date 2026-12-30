@@ -58,6 +58,7 @@ olean loudly at use.
 # rule.
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@bazel_skylib//rules:diff_test.bzl", _diff_test = "diff_test")
+load("//lean/private:tools.bzl", "LeanToolsInfo")
 
 LeanToolchainInfo = provider(
     doc = "Lean 4 compiler binary + runtime tree.",
@@ -189,13 +190,13 @@ def _forbid_sorry_line(ctx):
     """Manifest directive for the topo-compile driver's sorry gate."""
     lines = "forbid_sorry\t" + ("1" if ctx.attr.forbid_sorry else "0")
     if ctx.attr.forbid_sorry:
-        lines += "\nsorry_check\t" + ctx.file._sorry_check.path
+        lines += "\nsorry_check\t" + ctx.attr._driver[LeanToolsInfo].sorry_check.path
     return lines
 
 # The two Lean programs every compile action runs: the driver, and the check
 # that reads the compiled modules for `sorryAx`.
 def _tools(ctx):
-    return [ctx.file._driver, ctx.file._sorry_check]
+    return ctx.attr._driver[LeanToolsInfo].files
 
 # ── Compiling several modules of one target at once ──────────────────────────
 # The driver starts a module as soon as its imports from the same target are
@@ -245,9 +246,10 @@ _CPU_SETS = [_cpu_1, _cpu_2, _cpu_3, _cpu_4, _cpu_5, _cpu_6, _cpu_7, _cpu_8]
 def _resource_set(jobs):
     return _CPU_SETS[jobs - 1]
 
-_SORRY_CHECK_ATTR = attr.label(
-    default = "@rules_lean//lean/private:sorry_check.lean",
-    allow_single_file = True,
+_DRIVER_ATTR = attr.label(
+    default = "@rules_lean//lean/private:tools",
+    providers = [LeanToolsInfo],
+    doc = "The compiled driver and sorry check (see lean/private/tools.bzl).",
 )
 
 # What Lean writes for one module besides `X.olean`, when the source begins
@@ -380,7 +382,8 @@ def _lean_test_impl(ctx):
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
     ctx.actions.run(
         executable = tc.lean,
-        arguments = ["--run", ctx.file._driver.path, manifest.path],
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
         outputs = [marker],
         inputs = depset(
             direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _) in rel_paths],
@@ -418,11 +421,7 @@ lean_test = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_compile_jobs": _COMPILE_JOBS_ATTR,
-        "_sorry_check": _SORRY_CHECK_ATTR,
-        "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
-            allow_single_file = True,
-        ),
+        "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
 )
@@ -493,7 +492,8 @@ def _lean_emit_impl(ctx):
 
     ctx.actions.run(
         executable = tc.lean,
-        arguments = ["--run", ctx.file._driver.path, manifest.path],
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
         outputs = [output],
         inputs = depset(
             direct = (
@@ -532,11 +532,7 @@ lean_emit = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_compile_jobs": _COMPILE_JOBS_ATTR,
-        "_sorry_check": _SORRY_CHECK_ATTR,
-        "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
-            allow_single_file = True,
-        ),
+        "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
 )
@@ -681,7 +677,8 @@ def _lean_main_test_impl(ctx):
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
     ctx.actions.run(
         executable = tc.lean,
-        arguments = ["--run", ctx.file._driver.path, manifest.path],
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
         outputs = [marker],
         inputs = depset(
             direct = (
@@ -720,11 +717,7 @@ lean_main_test = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_compile_jobs": _COMPILE_JOBS_ATTR,
-        "_sorry_check": _SORRY_CHECK_ATTR,
-        "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
-            allow_single_file = True,
-        ),
+        "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
 )
@@ -821,7 +814,8 @@ def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_
         own_files += outputs
         ctx.actions.run(
             executable = tc.lean,
-            arguments = ["--run", ctx.file._driver.path, manifest.path],
+            arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+            env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
             outputs = outputs,
             inputs = depset(
                 direct = _tools(ctx) + [manifest, tc.lean, src] + imported,
@@ -891,7 +885,8 @@ def _lean_library_impl(ctx):
     own_files = [olean for (_, _, olean) in units] + companions + [marker]
     ctx.actions.run(
         executable = tc.lean,
-        arguments = ["--run", ctx.file._driver.path, manifest.path],
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
         outputs = own_files,
         inputs = depset(
             direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _, _) in units],
@@ -938,12 +933,7 @@ lean_library = rule(
                   "sources fails the build with a message naming the file and the import.",
         ),
         "_compile_jobs": _COMPILE_JOBS_ATTR,
-        "_sorry_check": _SORRY_CHECK_ATTR,
-        "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
-            allow_single_file = True,
-            doc = "The Lean topo-compile driver (run via `lean --run`).",
-        ),
+        "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
     doc = "Compile .lean sources to a persistent .olean import-root tree and expose it as LeanInfo.",
@@ -1006,7 +996,8 @@ def _lean_binary_impl(ctx):
     own_oleans = [olean for (_, _, olean) in units] + companions
     ctx.actions.run(
         executable = tc.lean,
-        arguments = ["--run", ctx.file._driver.path, manifest.path],
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
         outputs = own_oleans + [marker],
         inputs = depset(
             direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _, _) in units],
@@ -1073,11 +1064,7 @@ lean_binary = rule(
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "module_system": _MODULE_SYSTEM_ATTR,
         "_compile_jobs": _COMPILE_JOBS_ATTR,
-        "_sorry_check": _SORRY_CHECK_ATTR,
-        "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
-            allow_single_file = True,
-        ),
+        "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
     doc = "A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv.",
@@ -1360,7 +1347,8 @@ def _lean_axiom_test_impl(ctx):
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
     ctx.actions.run(
         executable = tc.lean,
-        arguments = ["--run", ctx.file._driver.path, manifest.path],
+        arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
+        env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
         outputs = [marker],
         inputs = depset(
             direct = (
@@ -1424,11 +1412,7 @@ lean_axiom_test = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "_compile_jobs": _COMPILE_JOBS_ATTR,
-        "_sorry_check": _SORRY_CHECK_ATTR,
-        "_driver": attr.label(
-            default = "@rules_lean//lean/private:topo_compile.lean",
-            allow_single_file = True,
-        ),
+        "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
     doc = "Fail the build unless every named theorem's transitive axiom dependencies " +

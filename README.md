@@ -122,11 +122,10 @@ lean_library(
 ```
 
 The extension reads the import lines at the top of each source and reads them
-again when a source changes. It costs something: every action starts Lean and
-the sorry check by itself, so a build from nothing takes longer than the single
-action does (12 files on four cores: 12 s against 8 s), while a change to one
-file that nothing imports took 3.6 s against 8 s. It pays off for large
-libraries, and with a remote cache or remote workers.
+again when a source changes. Measured on 12 files with four cores: a build
+from nothing takes about as long either way (6 to 7 s against 6 s), and a
+change to one file that nothing imports took 2 s against 5.5 s. The gain grows
+with the size of the library, and with a remote cache or remote workers.
 
 ## Gating a proof
 
