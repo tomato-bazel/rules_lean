@@ -176,6 +176,32 @@ fault.
 See [`examples/axiom_audit`](examples/axiom_audit) for all three, with the negative
 tests that prove each gate actually fires.
 
+### A native executable
+
+`lean_binary` runs its entry with `lean --run` by default. With `native = True`
+it becomes a real executable, compiled from the C code Lean generates and
+linked with the `leanc` that ships with Lean:
+
+```python
+lean_library(
+    name = "core",
+    srcs = glob(["Core/**/*.lean"]),
+    native = True,
+)
+
+lean_binary(
+    name = "tool",
+    srcs = ["Main.lean"],
+    entry = "Main.lean",
+    native = True,
+    deps = [":core"],
+)
+```
+
+It starts at once and needs no Lean at run time. Every library it depends on
+needs `native = True`; Lake packages cannot be linked this way yet. See
+[`examples/native`](examples/native).
+
 ### Showing that a file is refused
 
 A model is only as good as what it rules out. `lean_reject_test` passes only

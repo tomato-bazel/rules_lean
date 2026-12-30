@@ -4,6 +4,19 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## Unreleased
+
+Native executables. `lean_binary(native = True)` builds a real executable: the
+C code Lean generates for the sources and for every library they import,
+compiled and linked with the `leanc` that ships in the Lean distribution. It
+starts at once and needs no Lean at run time, where the default target runs
+its entry with `lean --run`. Each `lean_library` it depends on needs
+`native = True` too, which keeps the generated C and compiles it, one action
+per file. A dependency without it fails the build with a message that names
+it. Lake packages cannot be linked this way yet. `lean_toolchain` has two new
+optional attributes for this, `leanc` and `linker_files`; the toolchains of
+`lake.workspace` set them.
+
 ## 0.9.0 — Lake packages compiled by Bazel, whole-module axiom audits, checksums for every download
 
 A Lake package can be compiled by Bazel. `lake.workspace` has a new attribute,
