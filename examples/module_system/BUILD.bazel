@@ -51,6 +51,32 @@ lean_axiom_test(
     deps = [":lib"],
 )
 
+# Every declaration of the library, with nothing named.
+lean_axiom_test(
+    name = "whole_module_axioms_test",
+    modules = [
+        "Lib.Aaa",
+        "Lib.Base",
+        "Lib.Cls",
+    ],
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+# `Lib.Cls.one_or_not` needs `Classical.choice`. With that axiom not allowed
+# the audit must fail, which shows that it reads the proofs of a module and
+# not only what the module exports.
+lean_axiom_test(
+    name = "whole_module_axioms_is_rejected",
+    allowed_axioms = [
+        "propext",
+        "Quot.sound",
+    ],
+    modules = ["Lib.Cls"],
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
 # The same library, one action per file. `Lib/Aaa.lean` needs the
 # `.olean.server` and `.olean.private` of `Lib/Base.lean` staged beside its
 # `.olean`, which is what this target checks.
@@ -60,6 +86,7 @@ lean_library(
     module_imports = {
         "Lib/Aaa.lean": ["Lib/Base.lean"],
         "Lib/Base.lean": [],
+        "Lib/Cls.lean": ["Lib/Base.lean"],
     },
     module_system = True,
     tags = ["manual"],

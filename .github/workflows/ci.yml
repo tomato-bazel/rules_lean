@@ -99,7 +99,9 @@ jobs:
           for t in tightened_allowlist_is_rejected \
                    admitted_is_rejected \
                    sorry_is_rejected \
-                   silenced_sorry_is_rejected; do
+                   silenced_sorry_is_rejected \
+                   whole_module_tightened_is_rejected \
+                   whole_module_missing_is_rejected; do
             rc=0
             bazel test "//examples/axiom_audit:$t" --test_output=errors || rc=$?
             if [ "$rc" -eq 0 ]; then
@@ -141,6 +143,7 @@ jobs:
             //examples/module_system:module_imports_library_test \
             //examples/module_system:runs_library_code_test \
             //examples/module_system:axioms_test \
+            //examples/module_system:whole_module_axioms_test \
             //examples/module_system:module_imports_per_file_library_test
       # //toolchains:all holds one toolchain per platform. Building through it
       # must work here, and an arm64 Linux execution platform must be given
@@ -169,12 +172,15 @@ jobs:
             //examples/shared_namespace:all
       - name: negative — each gate must FAIL
         run: |
-          for t in tightened_allowlist_is_rejected \
-                   admitted_is_rejected \
-                   sorry_is_rejected \
-                   silenced_sorry_is_rejected; do
+          for t in axiom_audit:tightened_allowlist_is_rejected \
+                   axiom_audit:admitted_is_rejected \
+                   axiom_audit:sorry_is_rejected \
+                   axiom_audit:silenced_sorry_is_rejected \
+                   axiom_audit:whole_module_tightened_is_rejected \
+                   axiom_audit:whole_module_missing_is_rejected \
+                   module_system:whole_module_axioms_is_rejected; do
             rc=0
-            bazel test $MODERN "//examples/axiom_audit:$t" --test_output=errors || rc=$?
+            bazel test $MODERN "//examples/$t" --test_output=errors || rc=$?
             if [ "$rc" -eq 0 ]; then
               echo "::error::$t PASSED — the gate did not fire. It is inert."
               exit 1

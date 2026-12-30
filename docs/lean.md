@@ -61,10 +61,10 @@ olean loudly at use.
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_axiom_test")
 
-lean_axiom_test(<a href="#lean_axiom_test-name">name</a>, <a href="#lean_axiom_test-deps">deps</a>, <a href="#lean_axiom_test-srcs">srcs</a>, <a href="#lean_axiom_test-allowed_axioms">allowed_axioms</a>, <a href="#lean_axiom_test-forbid_sorry">forbid_sorry</a>, <a href="#lean_axiom_test-imports">imports</a>, <a href="#lean_axiom_test-theorems">theorems</a>)
+lean_axiom_test(<a href="#lean_axiom_test-name">name</a>, <a href="#lean_axiom_test-deps">deps</a>, <a href="#lean_axiom_test-srcs">srcs</a>, <a href="#lean_axiom_test-allowed_axioms">allowed_axioms</a>, <a href="#lean_axiom_test-forbid_sorry">forbid_sorry</a>, <a href="#lean_axiom_test-imports">imports</a>, <a href="#lean_axiom_test-modules">modules</a>, <a href="#lean_axiom_test-theorems">theorems</a>)
 </pre>
 
-Fail the build unless every named theorem's transitive axiom dependencies are inside `allowed_axioms`.
+Fail the build unless the transitive axiom dependencies of every named theorem, and of every declaration in the named modules, are inside `allowed_axioms`.
 
 **ATTRIBUTES**
 
@@ -77,7 +77,8 @@ Fail the build unless every named theorem's transitive axiom dependencies are in
 | <a id="lean_axiom_test-allowed_axioms"></a>allowed_axioms |  The allowlist. A theorem depending on anything outside it fails the build, naming the theorem and the offending axioms.<br><br>Defaults to Lean's three standard axioms — `propext`, `Classical.choice`, `Quot.sound` — which is classical logic with quotient types. What that default EXCLUDES is the point: `sorryAx` (an admitted goal) and `Lean.ofReduceBool` (a `native_decide`, which trusts the compiler rather than the kernel).<br><br>Tighten it when a theorem is meant to be constructive: a proof that needs only `[propext, Quot.sound]` today and silently acquires `Classical.choice` tomorrow is a real change, and this is what reports it. An empty list allows NOTHING.   | List of strings | optional |  `["propext", "Classical.choice", "Quot.sound"]`  |
 | <a id="lean_axiom_test-forbid_sorry"></a>forbid_sorry |  If True (the default), an admitted goal — `sorry`, or any tactic that elaborates to `sorryAx` — fails the build.<br><br>Lean reports `sorry` as a WARNING and exits 0, so before 0.7.0 an admitted theorem type-checked, the driver discarded the warning along with the rest of the compiler's output, and the target went green. A proof that is not a proof is the one thing a Lean ruleset must not report as passing.<br><br>Set False for a development tree that is deliberately mid-proof. It does not suppress the warning — that is now always printed — only the failure.   | Boolean | optional |  `True`  |
 | <a id="lean_axiom_test-imports"></a>imports |  Lean modules the generated audit imports (e.g. `["Soma"]`). Defaults to every module in `srcs`, which is what a single-library audit wants; required when the theorems come only from `deps`.   | List of strings | optional |  `[]`  |
-| <a id="lean_axiom_test-theorems"></a>theorems |  Fully-qualified theorem names to audit (e.g. `["Soma.network_confluence"]`). Each is resolved as a real constant, so a typo fails rather than passing vacuously. An empty list is an error for the same reason.   | List of strings | required |  |
+| <a id="lean_axiom_test-modules"></a>modules |  Modules to audit whole (e.g. `["Soma.Network"]`): every declaration in them, so a theorem added later is covered without being named here. A module that is not found, or that declares nothing, fails the test. A failure names the declarations at fault.   | List of strings | optional |  `[]`  |
+| <a id="lean_axiom_test-theorems"></a>theorems |  Fully-qualified theorem names to audit (e.g. `["Soma.network_confluence"]`). Each is resolved as a real constant, so a typo fails rather than passing vacuously. Leaving both this and `modules` empty is an error for the same reason.   | List of strings | optional |  `[]`  |
 
 
 <a id="lean_binary"></a>
