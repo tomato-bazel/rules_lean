@@ -1,0 +1,10 @@
+# An execution platform unlike the machines CI runs on. The `modern_lean` CI job
+# analyses a Lean target for it and checks that the action is handed the arm64
+# Linux Lean, not the Lean of the machine Bazel runs on.
+platform(
+    name = "linux_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+)

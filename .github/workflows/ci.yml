@@ -141,6 +141,23 @@ jobs:
             //examples/module_system:module_imports_library_test \
             //examples/module_system:runs_library_code_test \
             //examples/module_system:axioms_test
+      # //toolchains:all holds one toolchain per platform. Building through it
+      # must work here, and an arm64 Linux execution platform must be given
+      # the arm64 Lean (analysis only: nothing is downloaded or run).
+      - name: toolchain follows the execution platform
+        run: |
+          PER_PLATFORM=--extra_toolchains=@lake_deps_modules//toolchains:all
+          bazel test $PER_PLATFORM --test_output=errors \
+            //examples/module_system:module_imports_library_test
+          bazel aquery $PER_PLATFORM \
+            --extra_execution_platforms=//examples/exec_platform:linux_arm64 \
+            --host_platform=//examples/exec_platform:linux_arm64 \
+            'mnemonic("LeanLibrary", //examples/module_system:lib)' > "$RUNNER_TEMP/aquery.txt"
+          grep -q 'lean_dist_4_37_0_linux_aarch64/lean_toolchain/bin/lean' "$RUNNER_TEMP/aquery.txt"
+          if grep -q 'lean_dist_4_37_0/lean_toolchain/bin/lean' "$RUNNER_TEMP/aquery.txt"; then
+            echo "::error::an arm64 execution platform was given this machine's Lean"
+            exit 1
+          fi
       - name: the other examples
         run: |
           bazel test $MODERN --test_output=errors \

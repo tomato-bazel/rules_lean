@@ -10,7 +10,13 @@ each resolved package as its own `lean_prebuilt_library` target.
 Generated targets in `@<name>//:`:
 
   - `:lean_toolchain` / `:lean_toolchain_def` — register via
-    `register_toolchains(...)`.
+    `register_toolchains(...)`. This is the Lean for the machine Bazel runs
+    on, whatever machine an action runs on.
+  - `//toolchains:all` — one toolchain per platform Lean ships for (Linux and
+    macOS, x86_64 and arm64), each limited to the execution platforms it runs
+    on. Register this one instead when actions run on another kind of machine
+    than Bazel does, such as a Mac with Linux remote workers. A platform's
+    Lean is downloaded only when a build uses it.
   - `:<package>` — one `lean_prebuilt_library` per Lake package found under
     `.lake/packages/<package>/`. Target names preserve Lake's directory
     casing (e.g. `:mathlib`, `:batteries`, `:Cli`, `:LeanSearchClient`).
@@ -66,8 +72,8 @@ Constraints on the lakefile passed in:
 load("@rules_lean//lean:lake.bzl", "lake_workspace")
 
 lake_workspace(<a href="#lake_workspace-name">name</a>, <a href="#lake_workspace-allow_source_build">allow_source_build</a>, <a href="#lake_workspace-cache_roots">cache_roots</a>, <a href="#lake_workspace-emit_imports_manifest">emit_imports_manifest</a>, <a href="#lake_workspace-lake_manifest">lake_manifest</a>,
-               <a href="#lake_workspace-lakefile">lakefile</a>, <a href="#lake_workspace-lean_dist_lake">lean_dist_lake</a>, <a href="#lake_workspace-lean_dist_toolchain">lean_dist_toolchain</a>, <a href="#lake_workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake_workspace-olean_cache">olean_cache</a>,
-               <a href="#lake_workspace-olean_cache_packages">olean_cache_packages</a>)
+               <a href="#lake_workspace-lakefile">lakefile</a>, <a href="#lake_workspace-lean_dist_lake">lean_dist_lake</a>, <a href="#lake_workspace-lean_dist_platform_toolchains">lean_dist_platform_toolchains</a>, <a href="#lake_workspace-lean_dist_toolchain">lean_dist_toolchain</a>,
+               <a href="#lake_workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake_workspace-olean_cache">olean_cache</a>, <a href="#lake_workspace-olean_cache_packages">olean_cache_packages</a>)
 </pre>
 
 Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchain_def` + one `lean_prebuilt_library` per resolved Lake package (target name = Lake's directory name).
@@ -84,6 +90,7 @@ Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchai
 | <a id="lake_workspace-lake_manifest"></a>lake_manifest |  The committed lake-manifest.json (pins git revs of every Lake dep).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake_workspace-lakefile"></a>lakefile |  The lakefile (deps-only — no library/exe directives for the user's own code).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake_workspace-lean_dist_lake"></a>lean_dist_lake |  The shared toolchain's `bin/lake` (for fetch-time `lake` runs).   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="lake_workspace-lean_dist_platform_toolchains"></a>lean_dist_platform_toolchains |  The `lean_toolchain` of each platform's distribution, keyed to its platform name. They become `//toolchains:all`, one `toolchain()` per execution platform. Never read at fetch time.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: Label -> String</a> | optional |  `{}`  |
 | <a id="lake_workspace-lean_dist_toolchain"></a>lean_dist_toolchain |  The shared `lean_toolchain` rule; the workspace re-declares a `toolchain()` pointing at it and aliases `:lean_toolchain` to it.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake_workspace-lean_toolchain"></a>lean_toolchain |  The `lean-toolchain` file. Drives both Lake's toolchain choice and the Lean binary Bazel downloads.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake_workspace-olean_cache"></a>olean_cache |  Base URL/path for prebuilt-olean tarballs (a private cache — never public by default). The LEAN_OLEAN_CACHE repo_env overrides it. Empty → packages without an upstream cache fall back to source build.   | String | optional |  `""`  |
@@ -97,7 +104,7 @@ Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchai
 <pre>
 load("@rules_lean//lean:lake.bzl", "lean_dist")
 
-lean_dist(<a href="#lean_dist-name">name</a>, <a href="#lean_dist-version">version</a>)
+lean_dist(<a href="#lean_dist-name">name</a>, <a href="#lean_dist-platform">platform</a>, <a href="#lean_dist-version">version</a>)
 </pre>
 
 Extracts the Lean toolchain once; shared by all lake.workspace repos of the same version (deduplicates the multi-GB toolchain across workspaces).
@@ -108,7 +115,8 @@ Extracts the Lean toolchain once; shared by all lake.workspace repos of the same
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="lean_dist-name"></a>name |  A unique name for this repository.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
-| <a id="lean_dist-version"></a>version |  Lean version tag (e.g. 'v4.30.0-rc2'); platform is auto-detected.   | String | required |  |
+| <a id="lean_dist-platform"></a>platform |  The platform to download for. Empty: the machine Bazel runs on.   | String | optional |  `""`  |
+| <a id="lean_dist-version"></a>version |  Lean version tag (e.g. 'v4.30.0-rc2').   | String | required |  |
 
 
 <a id="lake"></a>
