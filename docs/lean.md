@@ -160,8 +160,7 @@ Expose an unpacked .olean release tarball as LeanInfo (no recompile).
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_library")
 
-lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-module_imports">module_imports</a>,
-             <a href="#lean_library-module_system">module_system</a>)
+lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-module_imports">module_imports</a>, <a href="#lean_library-module_system">module_system</a>)
 </pre>
 
 Compile .lean sources to a persistent .olean import-root tree and expose it as LeanInfo.
