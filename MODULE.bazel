@@ -31,13 +31,15 @@ lake.workspace(
 )
 
 # Dev-only: the same Batteries workspace, with Batteries compiled by Bazel
-# actions (one per source file) and not by `lake build` at fetch time.
+# actions (one per source file) and not by `lake build` at fetch time. It is
+# also linkable into a native executable (//examples/batteries_smoke:sort).
 lake.workspace(
     name = "lake_deps_actions",
     action_packages = ["batteries"],
     lake_manifest = "//examples/batteries_smoke:lake-manifest.json",
     lakefile = "//examples/batteries_smoke:lakefile.lean",
     lean_toolchain = "//examples/batteries_smoke:lean-toolchain",
+    native_packages = ["batteries"],
 )
 
 # Dev-only: Lean 4.37.0 with no packages, for //examples/module_system. It is

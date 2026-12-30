@@ -13,9 +13,15 @@ starts at once and needs no Lean at run time, where the default target runs
 its entry with `lean --run`. Each `lean_library` it depends on needs
 `native = True` too, which keeps the generated C and compiles it, one action
 per file. A dependency without it fails the build with a message that names
-it. Lake packages cannot be linked this way yet. `lean_toolchain` has two new
-optional attributes for this, `leanc` and `linker_files`; the toolchains of
-`lake.workspace` set them.
+it. `lean_toolchain` has two new optional attributes for this, `leanc` and
+`linker_files`; the toolchains of `lake.workspace` set them.
+
+Lake packages in a native executable. `lake.workspace` has a new attribute,
+`native_packages`, for packages that are also in `action_packages`. Each gets
+`native = True`, so a `lean_binary(native = True)` can depend on it; its C is
+compiled, one action per file, the first time an executable needs it. A
+package that Lake builds at fetch time, Mathlib with its downloaded files for
+one, cannot be linked.
 
 A toolchain without Lake files. `lake.toolchain(name = "lean", version =
 "4.37.0")` creates a repository with `:lean_toolchain_def` and
