@@ -1,0 +1,11 @@
+{
+  "homepage": "https://github.com/tomato-bazel/rules_lean",
+  "maintainers": [
+    {
+      "github": "mattmarshall"
+    }
+  ],
+  "repository": ["github:tomato-bazel/rules_lean"],
+  "versions": [],
+  "yanked_versions": {}
+}

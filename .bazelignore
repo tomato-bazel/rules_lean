@@ -1,0 +1,2 @@
+# A module of its own: see e2e/smoke/MODULE.bazel.
+e2e

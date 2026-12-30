@@ -1,0 +1,32 @@
+# A version tag attaches the source archive to a GitHub release. The registries
+# point at that archive, because the bytes of the archives GitHub generates for a
+# tag are not guaranteed to stay the same.
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    name: source archive
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Attach the archive to a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          if ! grep -qx "    version = \"$version\"," MODULE.bazel; then
+            echo "::error file=MODULE.bazel::the tag is $TAG, but MODULE.bazel has another version"
+            exit 1
+          fi
+          archive="rules_lean-$TAG.tar.gz"
+          git archive --format=tar.gz --prefix="rules_lean-$version/" --output="$archive" HEAD
+          sha256sum "$archive"
+          gh release create "$TAG" "$archive" --verify-tag --title "$TAG" --notes "See CHANGELOG.md."
