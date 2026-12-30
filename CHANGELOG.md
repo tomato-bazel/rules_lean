@@ -18,6 +18,12 @@ packages of plain Lean sources configured in `lakefile.toml`; the package's
 `lean_library` has a new attribute, `lean_options`: options as `name=value`,
 passed to `lean` as `-Dname=value` for every source of the library.
 
+`lean_axiom_test` can audit whole modules. Its new attribute `modules` names
+modules, and every declaration in them is checked against the allowlist, so a
+theorem added later is covered without being named. A module that is not found
+or declares nothing fails the test, and a failure names the declarations at
+fault. `theorems` is no longer required, but one of the two must be given.
+
 Every download can be verified. `lake.workspace` has two new attributes:
 `lean_sha256`, the checksum of the Lean archive per platform for a version this
 release does not pin, and `olean_cache_sha256`, the checksum of each download

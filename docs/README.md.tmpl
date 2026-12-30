@@ -159,7 +159,21 @@ lean_axiom_test(
 )
 ```
 
-See [`examples/axiom_audit`](examples/axiom_audit) for both, with the negative
+Auditing whole modules, so that a theorem added later is covered without
+being named:
+
+```python
+lean_axiom_test(
+    name = "all_axioms_test",
+    deps = [":my_library"],
+    modules = ["MyProject.Core", "MyProject.Main"],
+)
+```
+
+Every declaration of those modules is checked, and a failure names the ones at
+fault.
+
+See [`examples/axiom_audit`](examples/axiom_audit) for all three, with the negative
 tests that prove each gate actually fires.
 
 ## How it works

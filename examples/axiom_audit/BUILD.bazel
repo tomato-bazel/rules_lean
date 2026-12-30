@@ -56,6 +56,21 @@ lean_axiom_test(
     deps = [":audited"],
 )
 
+# A whole module: every declaration in it, with nothing named. A theorem
+# added to the file later is covered.
+lean_axiom_test(
+    name = "whole_module_test",
+    srcs = ["Audited/Arith.lean"],
+    modules = ["Audited.Arith"],
+)
+
+# The same against a compiled dep.
+lean_axiom_test(
+    name = "whole_module_via_dep_test",
+    modules = ["Audited.Arith"],
+    deps = [":audited"],
+)
+
 # The control for `sorry_is_rejected` below: the same file, same rule, gate
 # off. If this ever goes red the negative test proves nothing, because the
 # failure would not be attributable to the gate.
@@ -117,4 +132,25 @@ lean_test(
     name = "quoted_words_test",
     srcs = ["Audited/Quoted.lean"],
     entry = "Audited/Quoted.lean",
+)
+
+# A whole module with the allowlist tightened by one axiom: `Audited.classical`
+# is in the module, so the audit must find it without being told its name.
+lean_axiom_test(
+    name = "whole_module_tightened_is_rejected",
+    srcs = ["Audited/Arith.lean"],
+    allowed_axioms = [
+        "propext",
+        "Quot.sound",
+    ],
+    modules = ["Audited.Arith"],
+    tags = ["manual"],
+)
+
+# A module that is not there must not pass by auditing nothing.
+lean_axiom_test(
+    name = "whole_module_missing_is_rejected",
+    srcs = ["Audited/Arith.lean"],
+    modules = ["Audited.Nowhere"],
+    tags = ["manual"],
 )

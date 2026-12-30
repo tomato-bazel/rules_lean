@@ -1240,7 +1240,7 @@ def _check_lean_name(kind, name):
                  (kind, name, bad) + "such as `Soma.network_confluence`.")
     return name
 
-def _render_audit_module(imports, theorems, allowed):
+def _render_audit_module(imports, theorems, allowed, modules = []):
     """The generated Lean file: an assertion command, then one call per theorem."""
     lines = [
         "/-",
@@ -1281,6 +1281,65 @@ def _render_audit_module(imports, theorems, allowed):
         "      }  allowed    : {allowedNames.toList}{Format.line",
         "      }  DISALLOWED : {bad.toList}\"",
         "",
+        "/-- Every axiom reachable from `roots`, each constant visited once. -/",
+        "partial def reachableAxioms (env : Environment) (roots : Array Name) : Array Name := Id.run do",
+        "  let mut seen : NameSet := {}",
+        "  let mut axs : Array Name := #[]",
+        "  let mut todo := roots",
+        "  while !todo.isEmpty do",
+        "    let n := todo.back!",
+        "    todo := todo.pop",
+        "    if seen.contains n then continue",
+        "    seen := seen.insert n",
+        "    let some ci := env.find? n | continue",
+        "    let mut used := ci.type.getUsedConstants",
+        "    match ci with",
+        "    | .axiomInfo _ => axs := axs.push n",
+        "    | .defnInfo v => used := used ++ v.value.getUsedConstants",
+        "    | .thmInfo v => used := used ++ v.value.getUsedConstants",
+        "    | .opaqueInfo v => used := used ++ v.value.getUsedConstants",
+        "    | .inductInfo v => used := used ++ v.ctors.toArray",
+        "    | _ => pure ()",
+        "    todo := todo ++ used",
+        "  return axs",
+        "",
+        "/--",
+        "Fail unless every declaration of the named modules depends only on axioms",
+        "in `allowed`. A module that is not imported, or that declares nothing, is",
+        "an error, so the check cannot pass by looking at nothing.",
+        "-/",
+        "elab \"#assert_module_axioms \" mods:ident,* \" within \" \"[\" allowed:ident,* \"]\" : command => do",
+        "  let env ← getEnv",
+        "  let mut allowedNames : Array Name := #[]",
+        "  for i in allowed.getElems do",
+        "    allowedNames := allowedNames.push (← liftCoreM <| realizeGlobalConstNoOverload i)",
+        "  let mut decls : Array Name := #[]",
+        "  for m in mods.getElems do",
+        "    let some idx := env.getModuleIdx? m.getId",
+        "      | throwError \"axiom audit: module {m.getId} is not imported, so nothing of it was checked\"",
+        "    let names := env.header.moduleData[idx.toNat]!.constNames",
+        "    if names.isEmpty then",
+        "      throwError \"axiom audit: module {m.getId} declares nothing, so nothing of it was checked\"",
+        "    decls := decls ++ names",
+        "  -- One walk over everything first: the usual case is that all is well.",
+        "  let all := reachableAxioms env decls",
+        "  if all.all allowedNames.contains then",
+        "    logInfo m!\"axiom audit: {decls.size} declarations checked\"",
+        "    return",
+        "  -- Something is outside the allowlist. Find which declarations.",
+        "  let mut report : String := \"\"",
+        "  let mut failed : Nat := 0",
+        "  for d in decls do",
+        "    let bad := (reachableAxioms env #[d]).filter fun a => !allowedNames.contains a",
+        "    if bad.isEmpty || d.isInternalDetail then continue",
+        "    failed := failed + 1",
+        "    if failed <= 20 then",
+        "      report := report ++ s!\"\\n  {d} depends on {bad.toList}\"",
+        "  let disallowed := all.filter fun a => !allowedNames.contains a",
+        "  throwError \"axiom audit FAILED: {failed} of {decls.size} declarations depend on axioms outside the allowlist{Format.line",
+        "    }  allowed    : {allowedNames.toList}{Format.line",
+        "    }  DISALLOWED : {disallowed.toList}{report}\"",
+        "",
         "end RulesLeanAxiomAudit",
         "",
     ]
@@ -1290,6 +1349,11 @@ def _render_audit_module(imports, theorems, allowed):
             thm = thm,
             allowed = allow_clause,
         ))
+    if modules:
+        lines.append("#assert_module_axioms {mods} within {allowed}".format(
+            mods = ", ".join(modules),
+            allowed = allow_clause,
+        ))
     return "\n".join(lines) + "\n"
 
 def _lean_axiom_test_impl(ctx):
@@ -1297,9 +1361,10 @@ def _lean_axiom_test_impl(ctx):
     name = ctx.label.name
     manifest = ctx.actions.declare_file(name + ".topo_manifest")
 
-    if not ctx.attr.theorems:
-        fail("lean_axiom_test: `theorems` is empty — the target would assert nothing " +
-             "and pass. Name the theorems to audit.")
+    if not ctx.attr.theorems and not ctx.attr.modules:
+        fail("lean_axiom_test: `theorems` and `modules` are both empty — the target " +
+             "would assert nothing and pass. Name the theorems or the modules to audit.")
+    modules = [_check_lean_name("module", m) for m in ctx.attr.modules]
 
     theorems = [_check_lean_name("theorem", t) for t in ctx.attr.theorems]
     allowed = [_check_lean_name("axiom", a) for a in ctx.attr.allowed_axioms]
@@ -1320,6 +1385,7 @@ def _lean_axiom_test_impl(ctx):
     # root already pulls in costs nothing) and keeps the common single-library
     # case free of boilerplate.
     imports = ctx.attr.imports if ctx.attr.imports else src_modules
+    imports = imports + [m for m in ctx.attr.modules if m not in imports]
     imports = [_check_lean_name("import", m) for m in imports]
     if not imports:
         fail("lean_axiom_test: no `srcs` and no `imports` — nothing would be in " +
@@ -1330,7 +1396,7 @@ def _lean_axiom_test_impl(ctx):
     audit_src = ctx.actions.declare_file("{}.axiom_audit/{}.lean".format(name, _AUDIT_MODULE))
     ctx.actions.write(
         output = audit_src,
-        content = _render_audit_module(imports, theorems, allowed),
+        content = _render_audit_module(imports, theorems, allowed, modules),
     )
 
     dep_markers, dep_files = _collect_dep_lean_info(ctx.attr.deps)
@@ -1403,11 +1469,16 @@ lean_axiom_test = rule(
                   "audit wants; required when the theorems come only from `deps`.",
         ),
         "theorems": attr.string_list(
-            mandatory = True,
             doc = "Fully-qualified theorem names to audit (e.g. " +
                   "`[\"Soma.network_confluence\"]`). Each is resolved as a real " +
-                  "constant, so a typo fails rather than passing vacuously. An empty " +
-                  "list is an error for the same reason.",
+                  "constant, so a typo fails rather than passing vacuously. Leaving " +
+                  "both this and `modules` empty is an error for the same reason.",
+        ),
+        "modules": attr.string_list(
+            doc = "Modules to audit whole (e.g. `[\"Soma.Network\"]`): every " +
+                  "declaration in them, so a theorem added later is covered without " +
+                  "being named here. A module that is not found, or that declares " +
+                  "nothing, fails the test. A failure names the declarations at fault.",
         ),
         "allowed_axioms": attr.string_list(
             default = DEFAULT_LEAN_AXIOMS,
@@ -1428,6 +1499,7 @@ lean_axiom_test = rule(
         "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
-    doc = "Fail the build unless every named theorem's transitive axiom dependencies " +
-          "are inside `allowed_axioms`.",
+    doc = "Fail the build unless the transitive axiom dependencies of every named " +
+          "theorem, and of every declaration in the named modules, are inside " +
+          "`allowed_axioms`.",
 )
