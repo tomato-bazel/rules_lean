@@ -95,6 +95,38 @@ example : (∅ : Finset Nat).card = 0 := Finset.card_empty
 `lake update`, run `lake exe cache get` (Reservoir-cached mathlib oleans),
 and typecheck `Smoke.lean`.
 
+## One action per file
+
+By default a `lean_library` is one action: change any source and all of them
+compile again. Give the library the table of which file imports which, and each
+file gets its own action. A change then rebuilds only the files that import it,
+and Bazel runs independent files in parallel, on remote workers too.
+
+```starlark
+# MODULE.bazel
+lean_imports = use_extension("@rules_lean//lean:imports.bzl", "lean_imports")
+lean_imports.table(
+    name = "lean_imports",
+    packages = ["//proofs:BUILD.bazel"],
+)
+use_repo(lean_imports, "lean_imports")
+
+# proofs/BUILD.bazel
+load("@lean_imports//:imports.bzl", "MODULE_IMPORTS")
+
+lean_library(
+    name = "proofs",
+    srcs = glob(["**/*.lean"]),
+    module_imports = MODULE_IMPORTS[package_name()],
+)
+```
+
+The extension reads the import lines at the top of each source and reads them
+again when a source changes. Measured on 12 files with four cores: a build
+from nothing takes about as long either way (6 to 7 s against 6 s), and a
+change to one file that nothing imports took 2 s against 5.5 s. The gain grows
+with the size of the library, and with a remote cache or remote workers.
+
 ## Gating a proof
 
 A green `lean_test` means the code type-checks. It does **not** mean anything

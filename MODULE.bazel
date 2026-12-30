@@ -46,3 +46,12 @@ register_toolchains(
     "@lake_deps_modules//:lean_toolchain_def",
     dev_dependency = True,
 )
+
+# The import table behind `module_imports` in //examples/per_module: its
+# library compiles one file per action.
+lean_imports = use_extension("//lean:imports.bzl", "lean_imports", dev_dependency = True)
+lean_imports.table(
+    name = "lean_imports_examples",
+    packages = ["//examples/per_module:BUILD.bazel"],
+)
+use_repo(lean_imports, "lean_imports_examples")

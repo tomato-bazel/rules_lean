@@ -15,13 +15,15 @@ exist.
 It does not see an `example`, which leaves nothing behind once it is checked.
 The driver's scan of the warning text covers those.
 
-Run as `lean --run sorry_check.lean <list>`. Each line of the list is a module
+The rules compile this once (lean/private/tools.bzl) and run the compiled
+copy. By hand: `lean --run sorry_check.lean <list>`. Each line of the list is a module
 name, a tab, and the path of its `.olean`.
 
 Exit code 0: nothing found. 1: declarations found, listed on stderr. 2: the
 check itself could not run.
 -/
-import Lean
+import Lean.Environment
+import Lean.Util.Sorry
 
 open Lean
 

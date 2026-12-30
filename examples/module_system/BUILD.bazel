@@ -50,3 +50,25 @@ lean_axiom_test(
     theorems = ["add_one_pos"],
     deps = [":lib"],
 )
+
+# The same library, one action per file. `Lib/Aaa.lean` needs the
+# `.olean.server` and `.olean.private` of `Lib/Base.lean` staged beside its
+# `.olean`, which is what this target checks.
+lean_library(
+    name = "lib_per_file",
+    srcs = glob(["Lib/**/*.lean"]),
+    module_imports = {
+        "Lib/Aaa.lean": ["Lib/Base.lean"],
+        "Lib/Base.lean": [],
+    },
+    module_system = True,
+    tags = ["manual"],
+)
+
+lean_test(
+    name = "module_imports_per_file_library_test",
+    srcs = ["Consumer.lean"],
+    entry = "Consumer.lean",
+    tags = ["manual"],
+    deps = [":lib_per_file"],
+)

@@ -140,7 +140,8 @@ jobs:
             //examples/module_system:lib \
             //examples/module_system:module_imports_library_test \
             //examples/module_system:runs_library_code_test \
-            //examples/module_system:axioms_test
+            //examples/module_system:axioms_test \
+            //examples/module_system:module_imports_per_file_library_test
       # //toolchains:all holds one toolchain per platform. Building through it
       # must work here, and an arm64 Linux execution platform must be given
       # the arm64 Lean (analysis only: nothing is downloaded or run).

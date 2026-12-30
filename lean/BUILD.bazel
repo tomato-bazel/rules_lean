@@ -15,9 +15,15 @@ int_flag(
 )
 
 exports_files([
+    "imports.bzl",
     "lean.bzl",
     "lake.bzl",
 ])
+
+bzl_library(
+    name = "imports_bzl",
+    srcs = ["imports.bzl"],
+)
 
 bzl_library(
     name = "lean_bzl",
@@ -26,6 +32,7 @@ bzl_library(
     # lean.bzl loads @bazel_skylib//rules:diff_test.bzl; stardoc (with skylib
     # 1.8.2) requires its bzl_library be declared for doc extraction.
     deps = [
+        "//lean/private:tools_bzl",
         "@bazel_skylib//rules:common_settings",
         "@bazel_skylib//rules:diff_test",
     ],

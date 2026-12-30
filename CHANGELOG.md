@@ -56,6 +56,22 @@ platform's Lean is downloaded only when a build uses it, and this machine's is
 the copy already shared. `:lean_toolchain_def` is unchanged. Packages that Lake
 resolves are still built on the machine Bazel runs on.
 
+A `lean_library` can compile one file per action. Give it `module_imports`, the
+table of which source imports which, and a change rebuilds only the files that
+import the changed one; the rest come from the cache, and independent files
+run in parallel on remote workers too. The new `lean_imports` extension in
+`@rules_lean//lean:imports.bzl` writes the table from the import lines of the
+sources and keeps it current. Measured on 12 files with four cores: a change
+to a file nothing imports took 2 s against 5.5 s, and a build from nothing
+6 to 7 s against 6 s. Without `module_imports` nothing changes.
+
+The driver and the sorry check are compiled once per toolchain. Every Lean
+action ran both from source with `lean --run`, which elaborated them each time:
+1.2 s for the driver and 0.85 s for the check, per action. Actions now load
+the compiled copies (0.25 s for the driver), and the check imports only the two
+parts of Lean it uses. The 12-file library above built in 8 s before this and
+6 s after.
+
 The scratch directory of an action is removed before it is used. Without a
 sandbox it survived between builds, and the `.olean` of a deleted source still
 satisfied an `import`.

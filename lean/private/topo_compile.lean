@@ -28,6 +28,8 @@ at the exec root or the run step `cwd`s into the work dir.
   stdout    <dest>                (0/1; with `entry`, capture its stdout here)
   forbid_sorry <0|1>              (0/1; treat a `sorry` warning as an error)
   jobs      <n>                   (0/1; how many modules to compile at once)
+  declared_imports <rel>\t<rels>  (0+; this action compiles one file of a
+                                  target that states its imports up front)
   module_system <0|1>             (0/1; the outputs are `module` sources)
   sorry_check <file>              (0/1; with forbid_sorry, the program that reads
                                    the compiled modules for `sorryAx`)
@@ -172,6 +174,7 @@ structure Job where
   sorryCheck : String := ""
   moduleSystem : Bool := false
   jobs : Nat := 1
+  perModule : Bool := false                -- one action per source (`module_imports`)
   leanPaths : List String := []
   stages : List (String × String) := []   -- (src, rel)
   modules : List String := []              -- rels to compile
@@ -190,6 +193,7 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["jobs", v] => j := { j with jobs := v.toNat?.getD 1 }
     | ["module_system", v] => j := { j with moduleSystem := v == "1" }
     | ["sorry_check", v] => j := { j with sorryCheck := v }
+    | ["declared_imports", _, _] => j := { j with perModule := true }
     | ["leanpath", v] => j := { j with leanPaths := j.leanPaths ++ [v] }
     | ["stage", src, rel] => j := { j with stages := j.stages ++ [(src, rel)] }
     | ["module", rel] => j := { j with modules := j.modules ++ [rel] }
@@ -299,6 +303,10 @@ def main (args : List String) : IO UInt32 := do
     if !failed.isEmpty then
       for rel in failed do
         IO.eprintln s!"topo_compile: lean failed on {rel}"
+      if j.perModule then
+        IO.eprintln ("topo_compile: this target compiles each file by itself, from the table in " ++
+          "`module_imports`. If the error above is an unknown module or a missing object file " ++
+          "for another file of this target, the table lags behind the sources: generate it again.")
       return 1
 
     -- Reported after the whole tree compiles, so one run names every offending
@@ -320,7 +328,10 @@ def main (args : List String) : IO UInt32 := do
       let r ← IO.Process.output {
         cmd := leanBin
         args := #["--run", abs j.sorryCheck, list]
-        env := #[("LEAN_PATH", some leanPath)]
+        -- The check is a one-line file that imports its compiled module from
+        -- the directory it is in. It reads the target's files by path, so it
+        -- needs nothing else on LEAN_PATH.
+        env := #[("LEAN_PATH", (fp (abs j.sorryCheck)).parent.map (·.toString))]
       }
       if !r.stdout.isEmpty then IO.eprint r.stdout
       if !r.stderr.isEmpty then IO.eprint r.stderr
