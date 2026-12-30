@@ -37,6 +37,10 @@ use_repo(lake, "lake_deps")
 register_toolchains("@lake_deps//:lean_toolchain_def")
 ```
 
+If actions run on another kind of machine than Bazel does (a Mac with Linux
+remote workers, say), register `@lake_deps//toolchains:all` instead. It holds
+one Lean per platform, and Bazel picks by the machine each action runs on.
+
 ## Quick start
 
 Your repo root needs three Lake-convention files:

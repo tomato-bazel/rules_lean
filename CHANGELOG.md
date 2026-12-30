@@ -46,6 +46,16 @@ seconds for a target that imports `Lean`, and far more with Mathlib. If the
 check cannot finish, the build fails and says so, and no longer reports it as
 a `sorry`.
 
+Lean can match the machine an action runs on. `@<workspace>//:lean_toolchain_def`
+is the Lean for the machine Bazel runs on, so a Mac that sends actions to Linux
+workers handed them a macOS `lean`. Each workspace now also has
+`@<workspace>//toolchains:all`: one toolchain for each of Linux and macOS on
+x86_64 and arm64, limited to the execution platforms it runs on. Register it in
+place of `:lean_toolchain_def` and Bazel picks by execution platform. A
+platform's Lean is downloaded only when a build uses it, and this machine's is
+the copy already shared. `:lean_toolchain_def` is unchanged. Packages that Lake
+resolves are still built on the machine Bazel runs on.
+
 The scratch directory of an action is removed before it is used. Without a
 sandbox it survived between builds, and the `.olean` of a deleted source still
 satisfied an `import`.
