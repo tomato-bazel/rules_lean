@@ -1,8 +1,18 @@
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:common_settings.bzl", "int_flag")
 
 package(default_visibility = ["//visibility:public"])
 
 toolchain_type(name = "toolchain_type")
+
+# How many modules of one target are compiled at once. Each is a `lean` process,
+# so lower this where memory is short (a module that imports Mathlib can take
+# several GB): --@rules_lean//lean:compile_jobs=1 compiles one at a time, as
+# before 0.8.0. Values above 8 are treated as 8.
+int_flag(
+    name = "compile_jobs",
+    build_setting_default = 4,
+)
 
 exports_files([
     "lean.bzl",
@@ -15,7 +25,10 @@ bzl_library(
     visibility = ["//docs:__pkg__"],
     # lean.bzl loads @bazel_skylib//rules:diff_test.bzl; stardoc (with skylib
     # 1.8.2) requires its bzl_library be declared for doc extraction.
-    deps = ["@bazel_skylib//rules:diff_test"],
+    deps = [
+        "@bazel_skylib//rules:common_settings",
+        "@bazel_skylib//rules:diff_test",
+    ],
 )
 
 bzl_library(
