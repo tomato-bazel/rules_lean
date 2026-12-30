@@ -1,0 +1,52 @@
+load("@rules_lean//lean:lean.bzl", "lean_axiom_test", "lean_library", "lean_main_test", "lean_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "lakefile.lean",
+    "lake-manifest.json",
+    "lean-toolchain",
+])
+
+# Sources that use Lean's module system: they begin with `module` and import
+# with `public import`. This needs Lean 4.37.0, and the rest of this
+# repository's examples run on 4.29.1, so these targets are `manual`. CI runs
+# them in the `module_system` job with
+#
+#   --extra_toolchains=@lake_deps_modules//:lean_toolchain_def
+#
+# `Lib/Aaa.lean` sorts before `Lib/Base.lean` and imports it with
+# `public import`, so the build only works if that import is seen.
+lean_library(
+    name = "lib",
+    srcs = glob(["Lib/**/*.lean"]),
+    module_system = True,
+    tags = ["manual"],
+)
+
+# A `module` that imports the library. It needs `.olean.server` and
+# `.olean.private` beside each `.olean`, which `module_system = True` keeps.
+lean_test(
+    name = "module_imports_library_test",
+    srcs = ["Consumer.lean"],
+    entry = "Consumer.lean",
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+# A program that runs code from the library. It needs `.ir` and `.ir.sig`.
+lean_main_test(
+    name = "runs_library_code_test",
+    srcs = ["Run.lean"],
+    entry = "Run.lean",
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+lean_axiom_test(
+    name = "axioms_test",
+    imports = ["Lib.Aaa"],
+    tags = ["manual"],
+    theorems = ["add_one_pos"],
+    deps = [":lib"],
+)

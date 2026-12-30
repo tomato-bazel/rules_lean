@@ -136,7 +136,7 @@ def _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops):
     # Pass 1: which dep roots own each top-level namespace?
     roots_by_top = {}
     for f in dep_files.to_list():
-        if not f.path.endswith(".olean"):
+        if not _is_compiled_module_file(f.path):
             continue
         for d in dep_marker_dirs:
             if f.path.startswith(d + "/"):
@@ -158,7 +158,7 @@ def _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops):
     lines = []
     leanpath = {}
     for f in dep_files.to_list():
-        if not f.path.endswith(".olean"):
+        if not _is_compiled_module_file(f.path):
             continue
         for d in dep_marker_dirs:
             if f.path.startswith(d + "/"):
@@ -186,7 +186,57 @@ suppress the warning — that is now always printed — only the failure."""
 
 def _forbid_sorry_line(ctx):
     """Manifest directive for the topo-compile driver's sorry gate."""
-    return "forbid_sorry\t" + ("1" if ctx.attr.forbid_sorry else "0")
+    lines = "forbid_sorry\t" + ("1" if ctx.attr.forbid_sorry else "0")
+    if ctx.attr.forbid_sorry:
+        lines += "\nsorry_check\t" + ctx.file._sorry_check.path
+    return lines
+
+# The two Lean programs every compile action runs: the driver, and the check
+# that reads the compiled modules for `sorryAx`.
+def _tools(ctx):
+    return [ctx.file._driver, ctx.file._sorry_check]
+
+_SORRY_CHECK_ATTR = attr.label(
+    default = "@rules_lean//lean/private:sorry_check.lean",
+    allow_single_file = True,
+)
+
+# What Lean writes for one module besides `X.olean`, when the source begins
+# with `module`. An importer needs all of them.
+_COMPANION_EXTS = [".olean.server", ".olean.private", ".ir", ".ir.sig"]
+
+def _is_compiled_module_file(path):
+    if path.endswith(".olean"):
+        return True
+    for ext in _COMPANION_EXTS:
+        if path.endswith(ext):
+            return True
+    return False
+
+def _declare_module_outputs(ctx, root_dir, rel):
+    """Declare `X.olean` for the source at `rel`, and its companions if asked.
+
+    Returns (olean, [companions]). Whether a source is a `module` is not known
+    until it is read, so the target says so with `module_system`.
+    """
+    base = "{}/{}".format(root_dir, rel[:-len(".lean")])
+    olean = ctx.actions.declare_file(base + ".olean")
+    if not ctx.attr.module_system:
+        return olean, []
+    return olean, [ctx.actions.declare_file(base + ext) for ext in _COMPANION_EXTS]
+
+def _module_system_line(ctx):
+    return "module_system\t" + ("1" if ctx.attr.module_system else "0")
+
+_MODULE_SYSTEM_ATTR = attr.bool(
+    default = False,
+    doc = "Set True when the sources use Lean's module system, that is, each begins " +
+          "with `module`. Lean then writes `X.olean.server`, `X.olean.private`, `X.ir` " +
+          "and `X.ir.sig` beside `X.olean`, importers need all of them, and the rule " +
+          "can only keep files it declares ahead of time. Every source of the target " +
+          "must be of the same kind: the build fails, naming the file and this " +
+          "attribute, when one is not.",
+)
 
 _FORBID_SORRY_ATTR = attr.bool(default = True, doc = _FORBID_SORRY_DOC)
 
@@ -282,7 +332,7 @@ def _lean_test_impl(ctx):
         arguments = ["--run", ctx.file._driver.path, manifest.path],
         outputs = [marker],
         inputs = depset(
-            direct = [ctx.file._driver, manifest, tc.lean] + [s for (s, _) in rel_paths],
+            direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _) in rel_paths],
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanTest",
@@ -315,6 +365,7 @@ lean_test = rule(
             doc = "Prebuilt Lean libraries. Same-top-namespace deps are staged into the compile root; disjoint ones are on LEAN_PATH.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
@@ -391,7 +442,7 @@ def _lean_emit_impl(ctx):
         outputs = [output],
         inputs = depset(
             direct = (
-                [ctx.file._driver, manifest, tc.lean] +
+                _tools(ctx) + [manifest, tc.lean] +
                 [src for (src, _) in rel_paths] +
                 [src for (src, _) in data_paths]
             ),
@@ -424,6 +475,7 @@ lean_emit = rule(
             doc = "Non-Lean files staged alongside `srcs` in the action's work directory (NOT compiled). The Lean entry runs from that directory, so it can `IO.FS.readFile` them by their package-relative path. Typical use: fixture `.dat` / `.txt` / `.json` inputs the entry processes.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
@@ -574,7 +626,7 @@ def _lean_main_test_impl(ctx):
         outputs = [marker],
         inputs = depset(
             direct = (
-                [ctx.file._driver, manifest, tc.lean] +
+                _tools(ctx) + [manifest, tc.lean] +
                 [src for (src, _) in rel_paths] +
                 [src for (src, _) in data_paths]
             ),
@@ -607,6 +659,7 @@ lean_main_test = rule(
             doc = "Non-Lean files staged at their workspace-relative path in the action's work directory. The Lean entry runs from that directory, so it can `IO.FS.readFile` them.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
@@ -637,13 +690,15 @@ def _lean_library_impl(ctx):
     # srcs → (rel, declared .olean output); collect this lib's top-level
     # namespaces (used to decide which deps must share the compile root).
     units = []  # (src File, rel, olean File)
+    companions = []
     consumer_tops = {}
     for src in ctx.files.srcs:
         rel = _module_path(src.short_path, src.owner.package)
         if not rel.endswith(".lean"):
             fail("lean_library srcs must be .lean files; got %s" % rel)
         consumer_tops[rel.split("/")[0]] = True
-        olean = ctx.actions.declare_file("{}/{}".format(root_dir, rel[:-len(".lean")] + ".olean"))
+        olean, extra = _declare_module_outputs(ctx, root_dir, rel)
+        companions += extra
         units.append((src, rel, olean))
 
     marker = ctx.actions.declare_file("{}/{}".format(root_dir, _MARKER_NAME))
@@ -660,17 +715,18 @@ def _lean_library_impl(ctx):
         lines.append("output\t" + rel + "\t" + olean.path)
 
     lines.append(_forbid_sorry_line(ctx))
+    lines.append(_module_system_line(ctx))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
 
-    own_files = [olean for (_, _, olean) in units] + [marker]
+    own_files = [olean for (_, _, olean) in units] + companions + [marker]
     ctx.actions.run(
         executable = tc.lean,
         arguments = ["--run", ctx.file._driver.path, manifest.path],
         outputs = own_files,
         inputs = depset(
-            direct = [ctx.file._driver, manifest, tc.lean] + [s for (s, _, _) in units],
+            direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _, _) in units],
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanLibrary",
@@ -698,6 +754,8 @@ lean_library = rule(
             doc = "Compiled Lean libraries this one imports. Same-top-namespace deps are staged into the compile root; disjoint ones are on LEAN_PATH. All propagate transitively in this library's LeanInfo.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "module_system": _MODULE_SYSTEM_ATTR,
+        "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
@@ -726,13 +784,15 @@ def _lean_binary_impl(ctx):
     entry_rel = None
     entry_src = None
     units = []  # (src, rel, olean)
+    companions = []
     consumer_tops = {}
     for src in ctx.files.srcs:
         rel = _module_path(src.short_path, src.owner.package)
         if not rel.endswith(".lean"):
             fail("lean_binary srcs must be .lean files; got %s" % rel)
         consumer_tops[rel.split("/")[0]] = True
-        olean = ctx.actions.declare_file("{}/{}".format(root_dir, rel[:-len(".lean")] + ".olean"))
+        olean, extra = _declare_module_outputs(ctx, root_dir, rel)
+        companions += extra
         units.append((src, rel, olean))
         if rel == ctx.attr.entry:
             entry_rel = rel
@@ -754,16 +814,17 @@ def _lean_binary_impl(ctx):
         lines.append("module\t" + rel)
         lines.append("output\t" + rel + "\t" + olean.path)
     lines.append(_forbid_sorry_line(ctx))
+    lines.append(_module_system_line(ctx))
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
-    own_oleans = [olean for (_, _, olean) in units]
+    own_oleans = [olean for (_, _, olean) in units] + companions
     ctx.actions.run(
         executable = tc.lean,
         arguments = ["--run", ctx.file._driver.path, manifest.path],
         outputs = own_oleans + [marker],
         inputs = depset(
-            direct = [ctx.file._driver, manifest, tc.lean] + [s for (s, _, _) in units],
+            direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _, _) in units],
             transitive = [tc.runtime, dep_files],
         ),
         mnemonic = "LeanBinary",
@@ -792,10 +853,14 @@ exec env LEAN_PATH="$rf/$ws/{root}" "$rf/{lean}" --run "$rf/$ws/{entry}" "$@"
 
     # lean --run sees this binary's root, so stage the full compiled dependency
     # closure there as well. Keep own modules authoritative when namespaces overlap.
-    own_modules = {rel[:-len(".lean")] + ".olean": True for (_, rel, _) in units}
+    own_modules = {}
+    for (_, rel, _) in units:
+        own_modules[rel[:-len(".lean")] + ".olean"] = True
+        for ext in _COMPANION_EXTS:
+            own_modules[rel[:-len(".lean")] + ext] = True
     runtime_links = {}
     for file in dep_files.to_list():
-        if not file.path.endswith(".olean"):
+        if not _is_compiled_module_file(file.path):
             continue
         for dep_root in dep_marker_dirs:
             prefix = dep_root + "/"
@@ -820,6 +885,8 @@ lean_binary = rule(
         "entry": attr.string(mandatory = True, doc = "Module-path of the src whose `main` is the entry point."),
         "deps": attr.label_list(providers = [LeanInfo]),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "module_system": _MODULE_SYSTEM_ATTR,
+        "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,
@@ -1108,7 +1175,7 @@ def _lean_axiom_test_impl(ctx):
         outputs = [marker],
         inputs = depset(
             direct = (
-                [ctx.file._driver, manifest, tc.lean, audit_src] +
+                _tools(ctx) + [manifest, tc.lean, audit_src] +
                 [s for (s, _) in rel_paths]
             ),
             transitive = [tc.runtime, dep_files],
@@ -1166,6 +1233,7 @@ lean_axiom_test = rule(
                   "reports it. An empty list allows NOTHING.",
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
+        "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(
             default = "@rules_lean//lean/private:topo_compile.lean",
             allow_single_file = True,

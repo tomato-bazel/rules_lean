@@ -1,0 +1,13 @@
+load("@rules_lean//lean:lean.bzl", "lean_test")
+
+# Imports are read from the header only. `Noted.lean` has the line
+# `import Uses` inside a doc comment; taken for an import it makes a cycle
+# with `Uses.lean`, which really does import `Noted`.
+lean_test(
+    name = "comment_is_not_an_import_test",
+    srcs = [
+        "Noted.lean",
+        "Uses.lean",
+    ],
+    entry = "Uses.lean",
+)

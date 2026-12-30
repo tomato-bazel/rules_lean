@@ -27,6 +27,22 @@ at the exec root or the run step `cwd`s into the work dir.
   entry     <rel>                 (0/1; after compiling, `--run` this module)
   stdout    <dest>                (0/1; with `entry`, capture its stdout here)
   forbid_sorry <0|1>              (0/1; treat a `sorry` warning as an error)
+  module_system <0|1>             (0/1; the outputs are `module` sources)
+  sorry_check <file>              (0/1; with forbid_sorry, the program that reads
+                                   the compiled modules for `sorryAx`)
+
+The work directory is removed first. Without a sandbox it survives between
+builds, and an `.olean` left by a module that has since been deleted would
+still satisfy an `import`.
+
+Next to `X.olean` Lean writes `X.olean.server`, `X.olean.private`, `X.ir` and
+`X.ir.sig` when the source starts with `module`. An importer needs all of them.
+The rule has to declare its outputs before anyone has read a source, so it says
+which kind the target is (`module_system <0|1>`), and with 1 each `output`
+publishes the four files too. A target whose sources don't match what it said
+fails here with the attribute to change, instead of publishing a library that
+cannot be imported. Empty stand-ins are not an option: Lean 4.29.1 opens an
+`X.olean.server` whenever one exists.
 
 Compiler diagnostics are ALWAYS forwarded to this driver's stderr, including
 on a successful compile. They used to be forwarded only when `lean` exited
@@ -54,19 +70,54 @@ private def copyFile (src dst : String) : IO Unit := do
 private def stripDotLean (s : String) : String :=
   if s.endsWith ".lean" then String.ofList (s.toList.take (s.toList.length - 5)) else s
 
+private def stripOlean (s : String) : String :=
+  if s.endsWith ".olean" then String.ofList (s.toList.take (s.toList.length - 6)) else s
+
 private def modName (rel : String) : String := (stripDotLean rel).replace "/" "."
 
 private def oleanRel (rel : String) : String := stripDotLean rel ++ ".olean"
 
-/-- Module names imported by a source (first token of each `import …` line). -/
-private def parseImports (src : String) : List String :=
-  (src.splitOn "\n").filterMap fun line =>
-    let t := trimStr line
-    if t.startsWith "import " then
-      match (trimStr (String.ofList (t.toList.drop 7))).splitOn " " |>.head? with
-      | some m => if m.isEmpty then none else some m
-      | none => none
-    else none
+/-- Drop whitespace and comments (`-- …` and nested `/- … -/`) from the front. -/
+private partial def skipTrivia : List Char → List Char
+  | '-' :: '-' :: rest => skipTrivia (rest.dropWhile (· != '\n'))
+  | '/' :: '-' :: rest => skipTrivia (skipBlock 1 rest)
+  | c :: rest => if c == ' ' || c == '\t' || c == '\r' || c == '\n' then skipTrivia rest else c :: rest
+  | [] => []
+where
+  skipBlock : Nat → List Char → List Char
+    | 0, cs => cs
+    | n + 1, '-' :: '/' :: rest => skipBlock n rest
+    | n, '/' :: '-' :: rest => skipBlock (n + 1) rest
+    | n, _ :: rest => skipBlock n rest
+    | _, [] => []
+
+/-- The next word of a header and what follows it. -/
+private def nextWord (cs : List Char) : String × List Char :=
+  let cs := skipTrivia cs
+  let isEnd := fun (c : Char) => c == ' ' || c == '\t' || c == '\r' || c == '\n'
+  (String.ofList (cs.takeWhile (!isEnd ·)), cs.dropWhile (!isEnd ·))
+
+/--
+Module names imported by a source.
+
+Reads the header the way Lean does: an optional `module`, an optional
+`prelude`, then imports, each of which may carry `public`, `private`, `meta`
+and `all`. It stops at the first word that is none of these, so the word
+`import` at the start of a line inside a doc comment further down is not taken
+for an import, and comments in the header are skipped.
+-/
+private partial def parseImports (src : String) : List String :=
+  go src.toList []
+where
+  go (cs : List Char) (acc : List String) : List String :=
+    let (w, rest) := nextWord cs
+    if w == "module" || w == "prelude" || w == "public" || w == "private" || w == "meta" then
+      go rest acc
+    else if w == "import" then
+      let (m, rest) := nextWord rest
+      let (m, rest) := if m == "all" then nextWord rest else (m, rest)
+      if m.isEmpty then acc else go rest (acc ++ [m])
+    else acc
 
 /-- Kahn topological sort: emit nodes whose in-set imports are already emitted.
     Edges to modules outside `mods` are ignored (those deps come via LEAN_PATH). -/
@@ -91,12 +142,21 @@ The message is built as ``m!"declaration uses `{s}`"`` (tagged `hasSorry`) in
 the prefix, not the whole line, and matching the prefix also catches labelled
 sorries. Byte-identical in Lean 4.29.1 and 4.32.2 (both checked in-tree).
 
+The match includes `warning: `, which Lean puts right before the message, so
+other warnings that merely quote the words (a deprecation note, say) do not
+count.
+
+A source can switch this warning off (`set_option warn.sorry false`), so the
+text is not the only check: `sorry_check.lean` reads the compiled modules for
+`sorryAx`, which no option hides. This scan stays for `example`s, which leave
+no declaration behind to read.
+
 This is a substring match on compiler output, which is exactly as brittle as
 it sounds — so `//examples/axiom_audit:sorry_is_rejected` is a NEGATIVE test in
 CI. If upstream ever rewords the warning, that test goes green and the job
 fails on it, rather than this check silently degrading to a no-op.
 -/
-private def sorryWarning : String := "declaration uses "
+private def sorryWarning : String := "warning: declaration uses "
 
 private def containsSorryWarning (s : String) : Bool :=
   (s.splitOn "\n").any fun line => (line.splitOn sorryWarning).length > 1
@@ -108,6 +168,8 @@ structure Job where
   entry : Option String := none
   stdout : Option String := none
   forbidSorry : Bool := false
+  sorryCheck : String := ""
+  moduleSystem : Bool := false
   leanPaths : List String := []
   stages : List (String × String) := []   -- (src, rel)
   modules : List String := []              -- rels to compile
@@ -123,6 +185,8 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["entry", v] => j := { j with entry := some v }
     | ["stdout", v] => j := { j with stdout := some v }
     | ["forbid_sorry", v] => j := { j with forbidSorry := v == "1" }
+    | ["module_system", v] => j := { j with moduleSystem := v == "1" }
+    | ["sorry_check", v] => j := { j with sorryCheck := v }
     | ["leanpath", v] => j := { j with leanPaths := j.leanPaths ++ [v] }
     | ["stage", src, rel] => j := { j with stages := j.stages ++ [(src, rel)] }
     | ["module", rel] => j := { j with modules := j.modules ++ [rel] }
@@ -144,6 +208,7 @@ def main (args : List String) : IO UInt32 := do
   let leanPath := String.intercalate ":" (work :: j.leanPaths.map abs)
 
   -- 1. Stage srcs + same-namespace dep oleans + data into the work root.
+  if ← (fp work).pathExists then IO.FS.removeDirAll (fp work)
   IO.FS.createDirAll (fp work)
   for (src, rel) in j.stages do
     copyFile (abs src) (work ++ "/" ++ rel)
@@ -190,9 +255,39 @@ def main (args : List String) : IO UInt32 := do
         "Set forbid_sorry = False on the target to allow it.")
       return 1
 
-    -- 4. Publish declared oleans.
+    -- The compiled modules themselves, read for `sorryAx`. Importers first, so
+    -- that one load usually covers the whole target.
+    if j.forbidSorry && !j.sorryCheck.isEmpty then
+      let list := work ++ "/.rules_lean_sorry_check"
+      IO.FS.writeFile (fp list) (String.intercalate "\n" order.reverse ++ "\n")
+      let r ← IO.Process.output {
+        cmd := leanBin
+        args := #["--run", abs j.sorryCheck, list]
+        env := #[("LEAN_PATH", some leanPath)]
+      }
+      if !r.stdout.isEmpty then IO.eprint r.stdout
+      if !r.stderr.isEmpty then IO.eprint r.stderr
+      if r.exitCode != 0 then
+        IO.eprintln ("topo_compile: a `sorry` is an unproved theorem that type-checks. " ++
+          "Set forbid_sorry = False on the target to allow it.")
+        return 1
+
+    -- 4. Publish declared oleans, and for a `module` the files Lean writes
+    --    beside them.
     for (rel, dst) in j.outputs do
       copyFile (work ++ "/" ++ oleanRel rel) (abs dst)
+      let srcBase := work ++ "/" ++ stripDotLean rel
+      let dstBase := stripOlean (abs dst)
+      let isModule ← (fp (srcBase ++ ".olean.server")).pathExists
+      if isModule && !j.moduleSystem then
+        IO.eprintln s!"topo_compile: {rel} begins with `module`. Set module_system = True on the target, so that the files its importers need are kept."
+        return 1
+      if !isModule && j.moduleSystem then
+        IO.eprintln s!"topo_compile: {rel} does not begin with `module`, but the target has module_system = True. Put it in a target of its own, or make it a module."
+        return 1
+      if j.moduleSystem then
+        for ext in [".olean.server", ".olean.private", ".ir", ".ir.sig"] do
+          copyFile (srcBase ++ ext) (dstBase ++ ext)
 
     -- 5. Optionally `--run` the entry (cwd = work, so its relative file opens
     --    resolve to staged data). Capture stdout to a file, or pass it through.

@@ -4,6 +4,32 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
+## Unreleased
+
+`forbid_sorry` now reads the compiled modules. After a target compiles, a small
+Lean program loads its modules and fails if any declaration refers to
+`sorryAx`. Before, the gate only looked for the warning in compiler output, and
+`set_option warn.sorry false` in a source file silenced it: an admitted theorem
+passed. The text scan stays for `example`s, which leave no declaration behind,
+and now matches `warning: declaration uses`, so another warning that quotes
+those words no longer fails the build. The check adds about one second to each
+Lean action that has `forbid_sorry` on.
+
+Sources that use Lean's module system build. Imports are read from the file
+header, including `public import`, `meta import` and `import all`, and no
+longer from any line that starts with `import `, which also took such a line
+inside a comment for an import. `lean_library` and `lean_binary` have a new
+attribute, `module_system`. Set it for sources that begin with `module`, and
+the target keeps `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig`
+beside each `X.olean`, which importers need. A target whose sources don't match
+the attribute fails with a message that names the file.
+
+The scratch directory of an action is removed before it is used. Without a
+sandbox it survived between builds, and the `.olean` of a deleted source still
+satisfied an `import`.
+
+CI runs the rules on Lean 4.37.0 as well as 4.29.1.
+
 ## 0.7.5 — unpack the Lean toolchain once per machine
 
 `rust_proofs/` has scripts and a GitHub action for Lean proofs about Rust code,
