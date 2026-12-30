@@ -207,9 +207,10 @@ sources configured in `lakefile.toml`.
 
 ### What's not (yet) hermetic
 
-- Lean versions that aren't pinned in `known_lean_versions.bzl` download
-  unverified (with a warning). Add an entry — one line — for any new
-  version you need.
+- A Lean version that isn't pinned in `known_lean_versions.bzl`, and a
+  download from your `olean_cache`, are fetched unverified unless you give
+  their checksums: `lean_sha256` and `olean_cache_sha256` on `lake.workspace`.
+  The warning for an unverified download prints the line to add.
 - `lake update` reaches the network. The lake-manifest.json constrains
   *what* gets resolved, but the network has to be there. Bazel's normal
   repository-cache mitigates the cost on rebuilds.

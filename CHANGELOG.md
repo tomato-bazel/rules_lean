@@ -18,6 +18,12 @@ packages of plain Lean sources configured in `lakefile.toml`; the package's
 `lean_library` has a new attribute, `lean_options`: options as `name=value`,
 passed to `lean` as `-Dname=value` for every source of the library.
 
+Every download can be verified. `lake.workspace` has two new attributes:
+`lean_sha256`, the checksum of the Lean archive per platform for a version this
+release does not pin, and `olean_cache_sha256`, the checksum of each download
+from your `olean_cache`, keyed by file name. A download without a checksum
+still works, and its warning now prints the exact line to add.
+
 A library with `module_system = True` builds on Lean 4.29. That version writes
 no `X.ir.sig`, and the build failed looking for one.
 
