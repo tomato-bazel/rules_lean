@@ -112,6 +112,10 @@ jobs:
           repository-cache: true
       - name: positive — the gates pass on honest proofs
         run: bazel test //examples/axiom_audit:all --test_output=errors
+      # On both platforms: a native executable is linked with the clang and
+      # linker of the Lean distribution, which differ between them.
+      - name: native executable
+        run: bazel test //examples/native:all --test_output=errors
       - name: negative — each gate must FAIL
         run: |
           # `bazel test` on an expected-red target: `-e` would abort the step on
