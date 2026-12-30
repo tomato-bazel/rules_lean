@@ -160,7 +160,8 @@ Expose an unpacked .olean release tarball as LeanInfo (no recompile).
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_library")
 
-lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-module_system">module_system</a>)
+lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-module_imports">module_imports</a>,
+             <a href="#lean_library-module_system">module_system</a>)
 </pre>
 
 Compile .lean sources to a persistent .olean import-root tree and expose it as LeanInfo.
@@ -174,6 +175,7 @@ Compile .lean sources to a persistent .olean import-root tree and expose it as L
 | <a id="lean_library-deps"></a>deps |  Compiled Lean libraries this one imports. Same-top-namespace deps are staged into the compile root; disjoint ones are on LEAN_PATH. All propagate transitively in this library's LeanInfo.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="lean_library-srcs"></a>srcs |  All .lean files in this library. Module path is derived from the file's path relative to its own package. Compiled in import-topological order, so list order is irrelevant (a `glob()` is fine).   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 | <a id="lean_library-forbid_sorry"></a>forbid_sorry |  If True (the default), an admitted goal — `sorry`, or any tactic that elaborates to `sorryAx` — fails the build.<br><br>Lean reports `sorry` as a WARNING and exits 0, so before 0.7.0 an admitted theorem type-checked, the driver discarded the warning along with the rest of the compiler's output, and the target went green. A proof that is not a proof is the one thing a Lean ruleset must not report as passing.<br><br>Set False for a development tree that is deliberately mid-proof. It does not suppress the warning — that is now always printed — only the failure.   | Boolean | optional |  `True`  |
+| <a id="lean_library-module_imports"></a>module_imports |  Which sources of this target each source imports, as paths relative to the package: `{"Lib/A.lean": ["Lib/B.lean"], "Lib/B.lean": []}`. When given, every source compiles in its own action, so a change rebuilds only the files that import it, directly or not, and the rest come from the cache. Without it the whole target is one action that recompiles every source on any change. Bazel has to know the imports before it reads the sources, which is why they are stated here. The `lean_imports` extension in `@rules_lean//lean:imports.bzl` writes the table from the sources. A table that lags behind the sources fails the build with a message naming the file and the import.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> List of strings</a> | optional |  `{}`  |
 | <a id="lean_library-module_system"></a>module_system |  Set True when the sources use Lean's module system, that is, each begins with `module`. Lean then writes `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig` beside `X.olean`, importers need all of them, and the rule can only keep files it declares ahead of time. Every source of the target must be of the same kind: the build fails, naming the file and this attribute, when one is not.   | Boolean | optional |  `False`  |
 
 

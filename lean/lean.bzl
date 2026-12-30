@@ -739,10 +739,110 @@ lean_main_test = rule(
 
 _MARKER_NAME = ".lean_root"
 
+def _import_closures(name, rels, module_imports):
+    """For each source, every source of the target it imports, directly or not.
+
+    `module_imports` maps a source to the sources of this target it imports
+    directly. Entries for files outside `rels` are ignored, so one generated
+    table can serve several targets of a package.
+    """
+    known = {rel: True for rel in rels}
+    direct = {}
+    for rel in rels:
+        if rel not in module_imports:
+            fail(("lean_library {}: module_imports has no entry for {}. It needs one for " +
+                  "every source, with an empty list for a file that imports none of the " +
+                  "others. Generate the table again if a file was added.").format(name, rel))
+        direct[rel] = [d for d in module_imports[rel] if d in known and d != rel]
+
+    closures = {}
+    for rel in rels:
+        seen = {}
+        todo = list(direct[rel])
+
+        # Starlark has no `while`: each pass takes one file off the list, and
+        # there are at most len(rels) distinct files to take.
+        for _ in range(len(rels) * len(rels) + 1):
+            if not todo:
+                break
+            d = todo.pop()
+            if d in seen:
+                continue
+            if d == rel:
+                fail("lean_library {}: module_imports has an import cycle through {}".format(name, rel))
+            seen[d] = True
+            todo.extend(direct[d])
+        closures[rel] = sorted(seen.keys())
+    return closures
+
+def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_files, dep_marker_dirs, consumer_tops):
+    """One action per source: a change rebuilds only the files that import it.
+
+    Each action compiles one file. Its inputs are that file and the compiled
+    files of the sources it imports, so Bazel runs independent files at the
+    same time, across machines with remote execution, and reuses the cached
+    result of every file a change does not reach.
+    """
+    name = ctx.label.name
+    closures = _import_closures(name, [rel for (_, rel, _) in units], ctx.attr.module_imports)
+    dep_lines = _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
+
+    compiled = {}  # rel -> [(File, path relative to the compile root)]
+    for _, rel, olean in units:
+        base = rel[:-len(".lean")]
+        compiled[rel] = [(olean, base + ".olean")]
+        if ctx.attr.module_system:
+            for ext in _COMPANION_EXTS:
+                compiled[rel].append((ctx.actions.declare_file("{}/{}{}".format(root_dir, base, ext)), base + ext))
+
+    own_files = [marker]
+    for src, rel, _ in units:
+        manifest = ctx.actions.declare_file("{}.{}.topo_manifest".format(name, rel[:-len(".lean")].replace("/", ".")))
+        lines = [
+            "lean\t" + tc.lean.path,
+            "work\t" + manifest.path + ".work",
+            "stage\t" + src.path + "\t" + rel,
+            "module\t" + rel,
+            "output\t" + rel + "\t" + compiled[rel][0][0].path,
+            "declared_imports\t" + rel + "\t" + ",".join(ctx.attr.module_imports[rel]),
+        ]
+        imported = []
+        for d in closures[rel]:
+            for f, staged_at in compiled[d]:
+                lines.append("stage\t" + f.path + "\t" + staged_at)
+                imported.append(f)
+        lines.append(_forbid_sorry_line(ctx))
+        lines.append(_jobs_line(1))
+        lines.append(_module_system_line(ctx))
+        lines += dep_lines
+        ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
+
+        outputs = [f for f, _ in compiled[rel]]
+        own_files += outputs
+        ctx.actions.run(
+            executable = tc.lean,
+            arguments = ["--run", ctx.file._driver.path, manifest.path],
+            outputs = outputs,
+            inputs = depset(
+                direct = _tools(ctx) + [manifest, tc.lean, src] + imported,
+                transitive = [tc.runtime, dep_files],
+            ),
+            mnemonic = "LeanModule",
+            progress_message = "Lean module %s of %s" % (rel, name),
+        )
+
+    ctx.actions.write(output = marker, content = "rules_lean ok\n")
+    return [
+        DefaultInfo(files = depset(own_files)),
+        LeanInfo(
+            markers = depset([marker], transitive = [dep_markers]),
+            files = depset(own_files, transitive = [dep_files]),
+        ),
+    ]
+
 def _lean_library_impl(ctx):
     tc = ctx.toolchains["@rules_lean//lean:toolchain_type"].leantc
     name = ctx.label.name
-    manifest = ctx.actions.declare_file(name + ".topo_manifest")
     root_dir = name + "_lib"
 
     dep_markers, dep_files = _collect_dep_lean_info(ctx.attr.deps)
@@ -763,6 +863,11 @@ def _lean_library_impl(ctx):
         units.append((src, rel, olean))
 
     marker = ctx.actions.declare_file("{}/{}".format(root_dir, _MARKER_NAME))
+
+    if ctx.attr.module_imports:
+        return _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_files, dep_marker_dirs, consumer_tops)
+
+    manifest = ctx.actions.declare_file(name + ".topo_manifest")
 
     # Build the topo-compile driver manifest (see lean/private/topo_compile.lean).
     lines = [
@@ -819,6 +924,19 @@ lean_library = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "module_system": _MODULE_SYSTEM_ATTR,
+        "module_imports": attr.string_list_dict(
+            default = {},
+            doc = "Which sources of this target each source imports, as paths relative " +
+                  "to the package: `{\"Lib/A.lean\": [\"Lib/B.lean\"], \"Lib/B.lean\": []}`. " +
+                  "When given, every source compiles in its own action, so a change " +
+                  "rebuilds only the files that import it, directly or not, and the " +
+                  "rest come from the cache. Without it the whole target is one action " +
+                  "that recompiles every source on any change. Bazel has to know the " +
+                  "imports before it reads the sources, which is why they are stated " +
+                  "here. The `lean_imports` extension in `@rules_lean//lean:imports.bzl` " +
+                  "writes the table from the sources. A table that lags behind the " +
+                  "sources fails the build with a message naming the file and the import.",
+        ),
         "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_sorry_check": _SORRY_CHECK_ATTR,
         "_driver": attr.label(

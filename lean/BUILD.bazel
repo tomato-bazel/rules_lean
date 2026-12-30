@@ -15,9 +15,15 @@ int_flag(
 )
 
 exports_files([
+    "imports.bzl",
     "lean.bzl",
     "lake.bzl",
 ])
+
+bzl_library(
+    name = "imports_bzl",
+    srcs = ["imports.bzl"],
+)
 
 bzl_library(
     name = "lean_bzl",
