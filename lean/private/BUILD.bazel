@@ -10,7 +10,10 @@ exports_files(["known_lean_versions.bzl"])
 # the other rules) can reference it as an implicit `_driver` source from any
 # consuming package.
 exports_files(
-    ["topo_compile.lean"],
+    [
+        "sorry_check.lean",
+        "topo_compile.lean",
+    ],
     visibility = ["//visibility:public"],
 )
 

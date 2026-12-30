@@ -101,3 +101,20 @@ lean_test(
     entry = "Audited/Admitted.lean",
     tags = ["manual"],
 )
+
+# The same gate when the source switches the warning off. Reading compiler
+# output alone passes this file; reading the compiled declaration does not.
+lean_test(
+    name = "silenced_sorry_is_rejected",
+    srcs = ["Audited/Silenced.lean"],
+    entry = "Audited/Silenced.lean",
+    tags = ["manual"],
+)
+
+# And the other direction: a warning that only quotes the words "declaration
+# uses" is not an admitted goal.
+lean_test(
+    name = "quoted_words_test",
+    srcs = ["Audited/Quoted.lean"],
+    entry = "Audited/Quoted.lean",
+)

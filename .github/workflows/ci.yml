@@ -58,6 +58,9 @@ jobs:
           bazel test //examples/shared_namespace/... --test_output=errors
           # Same target/module names must remain isolated without sandboxing.
           bazel test //examples/action_scratch/... --spawn_strategy=local --jobs=2 --test_output=errors
+          # Imports are read from the header, not from comments; and the
+          # emit, regen and main-test rules, which no job ran before.
+          bazel test //examples/header/... //examples/regen_smoke/... --test_output=errors
 
   # The proof gates, and — the part that matters — their FAILURE paths.
   #
@@ -95,9 +98,65 @@ jobs:
           # the very exit code being tested, so capture it with `|| rc=$?`.
           for t in tightened_allowlist_is_rejected \
                    admitted_is_rejected \
-                   sorry_is_rejected; do
+                   sorry_is_rejected \
+                   silenced_sorry_is_rejected; do
             rc=0
             bazel test "//examples/axiom_audit:$t" --test_output=errors || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              echo "::error::$t PASSED — the gate did not fire. It is inert."
+              exit 1
+            fi
+            echo "ok: $t failed as required (exit $rc)"
+          done
+
+  # The rules on a current Lean.
+  #
+  # Every other Bazel job here uses Lean 4.29.1, the version of the Batteries
+  # example. 4.36.0 and 4.37.0 are pinned in known_lean_versions.bzl and are
+  # what users are told to use, and until this job nothing ran the rules on
+  # them. That is how two things went unseen: sources that begin with `module`
+  # did not build, and a `sorry` behind `set_option warn.sorry false` passed.
+  #
+  # `@lake_deps_modules` is a second, package-free workspace on 4.37.0.
+  # --extra_toolchains puts its toolchain ahead of the registered 4.29.1 one.
+  # The module_system targets are `manual` (they cannot build on 4.29.1), so
+  # they are named here; the negatives are run with the exit code asserted.
+  modern_lean:
+    name: rules on Lean 4.37.0 (module system, gates)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MODERN: --extra_toolchains=@lake_deps_modules//:lean_toolchain_def
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bazel-contrib/setup-bazel@0.10.0
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}-modern
+          repository-cache: true
+      - name: module system
+        run: |
+          bazel test $MODERN --test_output=errors \
+            //examples/module_system:lib \
+            //examples/module_system:module_imports_library_test \
+            //examples/module_system:runs_library_code_test \
+            //examples/module_system:axioms_test
+      - name: the other examples
+        run: |
+          bazel test $MODERN --test_output=errors \
+            //examples/axiom_audit:all \
+            //examples/header:all \
+            //examples/olean_roundtrip:all \
+            //examples/regen_smoke:all \
+            //examples/shared_namespace:all
+      - name: negative — each gate must FAIL
+        run: |
+          for t in tightened_allowlist_is_rejected \
+                   admitted_is_rejected \
+                   sorry_is_rejected \
+                   silenced_sorry_is_rejected; do
+            rc=0
+            bazel test $MODERN "//examples/axiom_audit:$t" --test_output=errors || rc=$?
             if [ "$rc" -eq 0 ]; then
               echo "::error::$t PASSED — the gate did not fire. It is inert."
               exit 1
@@ -181,7 +240,7 @@ jobs:
   gate:
     name: rules gate
     if: always()
-    needs: [rules, olean_archive, axiom_audit, lake_integration, ruleslean_library]
+    needs: [rules, olean_archive, axiom_audit, modern_lean, lake_integration, ruleslean_library]
     runs-on: ubuntu-latest
     steps:
       - uses: tomato-bazel/setup-tbzl/gate@v1

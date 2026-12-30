@@ -87,7 +87,7 @@ Fail the build unless every named theorem's transitive axiom dependencies are in
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_binary")
 
-lean_binary(<a href="#lean_binary-name">name</a>, <a href="#lean_binary-deps">deps</a>, <a href="#lean_binary-srcs">srcs</a>, <a href="#lean_binary-entry">entry</a>, <a href="#lean_binary-forbid_sorry">forbid_sorry</a>)
+lean_binary(<a href="#lean_binary-name">name</a>, <a href="#lean_binary-deps">deps</a>, <a href="#lean_binary-srcs">srcs</a>, <a href="#lean_binary-entry">entry</a>, <a href="#lean_binary-forbid_sorry">forbid_sorry</a>, <a href="#lean_binary-module_system">module_system</a>)
 </pre>
 
 A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv.
@@ -102,6 +102,7 @@ A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the
 | <a id="lean_binary-srcs"></a>srcs |  -   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 | <a id="lean_binary-entry"></a>entry |  Module-path of the src whose `main` is the entry point.   | String | required |  |
 | <a id="lean_binary-forbid_sorry"></a>forbid_sorry |  If True (the default), an admitted goal — `sorry`, or any tactic that elaborates to `sorryAx` — fails the build.<br><br>Lean reports `sorry` as a WARNING and exits 0, so before 0.7.0 an admitted theorem type-checked, the driver discarded the warning along with the rest of the compiler's output, and the target went green. A proof that is not a proof is the one thing a Lean ruleset must not report as passing.<br><br>Set False for a development tree that is deliberately mid-proof. It does not suppress the warning — that is now always printed — only the failure.   | Boolean | optional |  `True`  |
+| <a id="lean_binary-module_system"></a>module_system |  Set True when the sources use Lean's module system, that is, each begins with `module`. Lean then writes `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig` beside `X.olean`, importers need all of them, and the rule can only keep files it declares ahead of time. Every source of the target must be of the same kind: the build fails, naming the file and this attribute, when one is not.   | Boolean | optional |  `False`  |
 
 
 <a id="lean_emit"></a>
@@ -159,7 +160,7 @@ Expose an unpacked .olean release tarball as LeanInfo (no recompile).
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_library")
 
-lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>)
+lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-module_system">module_system</a>)
 </pre>
 
 Compile .lean sources to a persistent .olean import-root tree and expose it as LeanInfo.
@@ -173,6 +174,7 @@ Compile .lean sources to a persistent .olean import-root tree and expose it as L
 | <a id="lean_library-deps"></a>deps |  Compiled Lean libraries this one imports. Same-top-namespace deps are staged into the compile root; disjoint ones are on LEAN_PATH. All propagate transitively in this library's LeanInfo.   | <a href="https://bazel.build/concepts/labels">List of labels</a> | optional |  `[]`  |
 | <a id="lean_library-srcs"></a>srcs |  All .lean files in this library. Module path is derived from the file's path relative to its own package. Compiled in import-topological order, so list order is irrelevant (a `glob()` is fine).   | <a href="https://bazel.build/concepts/labels">List of labels</a> | required |  |
 | <a id="lean_library-forbid_sorry"></a>forbid_sorry |  If True (the default), an admitted goal — `sorry`, or any tactic that elaborates to `sorryAx` — fails the build.<br><br>Lean reports `sorry` as a WARNING and exits 0, so before 0.7.0 an admitted theorem type-checked, the driver discarded the warning along with the rest of the compiler's output, and the target went green. A proof that is not a proof is the one thing a Lean ruleset must not report as passing.<br><br>Set False for a development tree that is deliberately mid-proof. It does not suppress the warning — that is now always printed — only the failure.   | Boolean | optional |  `True`  |
+| <a id="lean_library-module_system"></a>module_system |  Set True when the sources use Lean's module system, that is, each begins with `module`. Lean then writes `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig` beside `X.olean`, importers need all of them, and the rule can only keep files it declares ahead of time. Every source of the target must be of the same kind: the build fails, naming the file and this attribute, when one is not.   | Boolean | optional |  `False`  |
 
 
 <a id="lean_main_test"></a>
