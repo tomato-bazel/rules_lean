@@ -63,6 +63,7 @@ Constraints on the lakefile passed in:
     via the `lean_test` / `lean_emit` rules.
 """
 
+load("//lean:imports.bzl", "parse_imports", "starts_with_module")
 load("//lean/private:known_lean_versions.bzl", "KNOWN_LEAN_VERSIONS", "PLATFORM_ASSETS")
 
 LEAN_RELEASE_BASE = "https://github.com/leanprover/lean4/releases/download"
@@ -277,6 +278,145 @@ def _write_package_markers(rctx, packages):
         ready.append((pkg, lib))
     return ready
 
+# ── Packages compiled by Bazel actions ────────────────────────────────────────
+# A package named in `action_packages` is not built by `lake build` while the
+# repository is fetched. Its sources become a `lean_library` with one action
+# per file, so its compiled files are cached, shared and built remotely like
+# any other target, and a toolchain or option change rebuilds only that.
+
+def _toml_string_list(value):
+    """`["a", "b"]` -> ["a", "b"]. Good for the one-line lists Lake files use."""
+    value = value.strip()
+    if not (value.startswith("[") and value.endswith("]")):
+        return []
+    return [v.strip().strip('"') for v in value[1:-1].split(",") if v.strip()]
+
+def _read_lakefile_toml(text):
+    """What `action_packages` needs from a `lakefile.toml`.
+
+    Returns a struct: `libs`, each a dict of the keys of one `[[lean_lib]]`;
+    `default_targets`; and `options`, the package's `[leanOptions]` as
+    `name=value` strings.
+    """
+    libs = []
+    options = []
+    default_targets = []
+    section = ""
+    for raw in text.split("\n"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            section = line
+            if section == "[[lean_lib]]":
+                libs.append({})
+            continue
+        if "=" not in line:
+            continue
+        key, value = [part.strip() for part in line.split("=", 1)]
+        if " #" in value:
+            value = value[:value.find(" #")].strip()
+        if section == "" and key == "defaultTargets":
+            default_targets = _toml_string_list(value)
+        elif section == "[[lean_lib]]":
+            libs[-1][key] = value.strip('"')
+        elif section == "[leanOptions]":
+            options.append("{}={}".format(key, value.strip('"')))
+    return struct(libs = libs, default_targets = default_targets, options = options)
+
+def _action_package_sources(rctx, pkg):
+    """Decide what to compile for `pkg`. Returns (libs, options)."""
+    root = rctx.path("lake_ws/.lake/packages/" + pkg)
+    toml = root.get_child("lakefile.toml")
+    if not toml.exists:
+        fail(("rules_lean: action_packages: {pkg} has no lakefile.toml. Packages configured " +
+              "in lakefile.lean can't be read ahead of a build; leave {pkg} out of " +
+              "action_packages to have Lake build it.").format(pkg = pkg))
+    lakefile = _read_lakefile_toml(rctx.read(toml))
+
+    # The libraries Lake builds by default, or all of them when the package
+    # names none. Libraries with their own source directory or globs are left
+    # out: their files can't be told from the names alone.
+    libs = []
+    for lib in lakefile.libs:
+        name = lib.get("name", "")
+        if not name or "globs" in lib or "srcDir" in lib or "roots" in lib:
+            continue
+        if lakefile.default_targets and name not in lakefile.default_targets:
+            continue
+        libs.append(name)
+    if not libs:
+        fail(("rules_lean: action_packages: found no plain `[[lean_lib]]` to compile in " +
+              "{pkg}'s lakefile.toml. Leave {pkg} out of action_packages to have Lake build it.").format(pkg = pkg))
+    return libs, lakefile.options
+
+def _generate_action_package(rctx, pkg, packages, action_packages):
+    """Write the BUILD file that compiles `pkg` from source, one action per file."""
+    root = "lake_ws/.lake/packages/" + pkg
+    libs, options = _action_package_sources(rctx, pkg)
+
+    found = rctx.execute(
+        ["find"] + libs + [lib + ".lean" for lib in libs] + ["-name", "*.lean", "-type", "f"],
+        working_directory = root,
+    )
+    files = sorted([f for f in found.stdout.split("\n") if f.endswith(".lean")])
+    if not files:
+        fail("rules_lean: action_packages: no .lean files found for {} (libraries {})".format(pkg, libs))
+
+    by_module = {f[:-len(".lean")].replace("/", "."): f for f in files}
+    imports = {}
+    module_files = 0
+    for f in files:
+        text = rctx.read("{}/{}".format(root, f))
+        if starts_with_module(text):
+            module_files += 1
+        imports[f] = sorted({
+            by_module[m]: True
+            for m in parse_imports(text)
+            if m in by_module and by_module[m] != f
+        }.keys())
+    if module_files not in (0, len(files)):
+        fail(("rules_lean: action_packages: {} mixes sources that begin with `module` ({}) " +
+              "and sources that don't ({}), which one library can't hold.").format(pkg, module_files, len(files) - module_files))
+
+    # The packages this one requires, from its own manifest.
+    deps = []
+    manifest = rctx.path(root + "/lake-manifest.json")
+    if manifest.exists:
+        for entry in json.decode(rctx.read(manifest)).get("packages", []):
+            dep = entry.get("name", "")
+            if dep in packages and dep != pkg:
+                deps.append(_package_label(rctx, dep, action_packages))
+
+    lines = [
+        "# Generated by rules_lean: {} compiled by Bazel, one action per file.".format(pkg),
+        'load("@rules_lean//lean:lean.bzl", "lean_library")',
+        "",
+        "lean_library(",
+        '    name = "{}",'.format(pkg),
+        "    srcs = {},".format(repr(files)),
+        "    # A package's own code is not held to this workspace's proof gate.",
+        "    forbid_sorry = False,",
+        "    lean_options = {},".format(repr(options)),
+        "    module_imports = {",
+    ]
+    for f in files:
+        lines.append("        {}: {},".format(repr(f), repr(imports[f])))
+    lines += [
+        "    },",
+        "    module_system = {},".format(repr(module_files > 0)),
+        '    visibility = ["//visibility:public"],',
+        "    deps = {},".format(repr(sorted(deps))),
+        ")",
+        "",
+    ]
+    rctx.file(root + "/BUILD.bazel", "\n".join(lines))
+
+def _package_label(rctx, pkg, action_packages):
+    if pkg in action_packages:
+        return "@@{}//lake_ws/.lake/packages/{}:{}".format(rctx.name, pkg, pkg)
+    return "@@{}//:{}".format(rctx.name, pkg)
+
 def _generate_platform_toolchains(rctx):
     """Emit `toolchains/BUILD.bazel`: one `toolchain()` per platform Lean ships for.
 
@@ -305,7 +445,7 @@ def _generate_platform_toolchains(rctx):
         ]
     rctx.file("toolchains/BUILD.bazel", "\n".join(lines))
 
-def _generate_build_file(rctx, packages):
+def _generate_build_file(rctx, packages, action_packages = [], all_packages = []):
     """Emit a BUILD.bazel exposing the toolchain + one prebuilt_library per package."""
     lines = [
         'load("@rules_lean//lean:lean.bzl", "lean_prebuilt_library")',
@@ -329,6 +469,15 @@ def _generate_build_file(rctx, packages):
         "",
     ]
     _generate_platform_toolchains(rctx)
+    for pkg in action_packages:
+        _generate_action_package(rctx, pkg, all_packages, action_packages)
+        lines += [
+            "alias(",
+            '    name = "{}",'.format(pkg),
+            '    actual = "{}",'.format(_package_label(rctx, pkg, action_packages)),
+            ")",
+            "",
+        ]
     for pkg, lib in packages:
         lines += [
             "lean_prebuilt_library(",
@@ -377,7 +526,7 @@ def _generate_build_file(rctx, packages):
     # bump mathlib/cslib/etc. and this updates automatically. Labels are
     # canonical (`@@<repo>//:<pkg>`) so they resolve from any load context
     # regardless of the apparent name the consumer chose in `use_repo`.
-    pkg_labels = ['    "@@{name}//:{pkg}",'.format(name = rctx.name, pkg = pkg) for pkg, _ in packages]
+    pkg_labels = ['    "@@{name}//:{pkg}",'.format(name = rctx.name, pkg = pkg) for pkg in sorted([p for p, _ in packages] + action_packages)]
     rctx.file("packages.bzl", "\n".join([
         '"""Auto-generated by rules_lean\'s `lake.workspace` extension.',
         "",
@@ -472,6 +621,10 @@ def _lake_workspace_impl(rctx):
              "failed.\nstdout:\n%s\nstderr:\n%s" % (resolve.stdout, resolve.stderr))
 
     packages = _list_lake_packages(rctx)
+    action_packages = sorted(rctx.attr.action_packages)
+    for pkg in action_packages:
+        if pkg not in packages:
+            fail("rules_lean: action_packages names {}, which is not a package of this workspace (it has {})".format(pkg, packages))
     if not packages:
         # Dep-free workspace: the lakefile declares no `require`s because the
         # project's Lean sources import only Lean 4 core (no mathlib/batteries).
@@ -521,21 +674,21 @@ def _lake_workspace_impl(rctx):
     if rctx.attr.allow_source_build:
         for pkg in packages:
             lib = "lake_ws/.lake/packages/{p}/.lake/build/lib/lean".format(p = pkg)
-            if rctx.path(lib).exists:
+            if rctx.path(lib).exists or pkg in action_packages:
                 continue
             build = _run_lake(rctx, ["build", pkg], timeout = 7200, env = env)
             if build.return_code != 0:
                 fail("rules_lean: `lake build %s` failed.\nstdout:\n%s\nstderr:\n%s" %
                      (pkg, build.stdout, build.stderr))
 
-    ready = _write_package_markers(rctx, packages)
-    if not ready:
+    ready = _write_package_markers(rctx, [p for p in packages if p not in action_packages])
+    if not ready and not action_packages:
         fail("rules_lean: no package oleans found under " +
              "lake_ws/.lake/packages/*/.lake/build/lib/lean/. " +
              "Cache get may have failed silently; consider allow_source_build = True.")
 
     _generate_imports_manifest(rctx, ready, env)
-    _generate_build_file(rctx, ready)
+    _generate_build_file(rctx, ready, action_packages, packages)
 
 def _build_ruleslean_library(rctx, env):
     """Stage the RulesLean library source and build it with the consumer's Lean toolchain.
@@ -743,6 +896,15 @@ lake_workspace = repository_rule(
             doc = "The shared `lean_toolchain` rule; the workspace re-declares a " +
                   "`toolchain()` pointing at it and aliases `:lean_toolchain` to it.",
         ),
+        "action_packages": attr.string_list(
+            default = [],
+            doc = "Packages to compile with Bazel actions, one per source file, and not " +
+                  "with `lake build` while the repository is fetched. Their compiled " +
+                  "files are then cached and built remotely like any other target. For " +
+                  "packages of plain Lean sources configured in `lakefile.toml`. A " +
+                  "package with thousands of files and its own download of compiled " +
+                  "files, such as Mathlib, is better left to that download.",
+        ),
         "lean_dist_platform_toolchains": attr.label_keyed_string_dict(
             default = {},
             doc = "The `lean_toolchain` of each platform's distribution, keyed to its " +
@@ -787,6 +949,7 @@ def _lake_extension_impl(mctx):
             lakefile = tag.lakefile,
             lake_manifest = tag.lake_manifest,
             allow_source_build = tag.allow_source_build,
+            action_packages = tag.action_packages,
             cache_roots = tag.cache_roots,
             olean_cache = tag.olean_cache,
             olean_cache_packages = tag.olean_cache_packages,
@@ -805,6 +968,11 @@ _workspace_tag = tag_class(attrs = {
     "lakefile": attr.label(mandatory = True),
     "lake_manifest": attr.label(mandatory = True),
     "allow_source_build": attr.bool(default = False),
+    "action_packages": attr.string_list(
+        default = [],
+        doc = "Packages to compile with Bazel actions, one per source file, and not " +
+              "with `lake build` while the repository is fetched. See the repo rule's attr.",
+    ),
     "cache_roots": attr.string_list(
         default = [],
         doc = "Module specs to tree-shake mathlib's olean download to (the roots this " +

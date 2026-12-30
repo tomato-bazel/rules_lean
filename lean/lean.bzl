@@ -732,6 +732,10 @@ lean_main_test = rule(
 
 _MARKER_NAME = ".lean_root"
 
+def _lean_option_lines(ctx):
+    """Manifest lines that pass `lean_options` to every compile as `-D`."""
+    return ["lean_arg\t-D" + option for option in ctx.attr.lean_options]
+
 def _import_closures(name, rels, module_imports):
     """For each source, every source of the target it imports, directly or not.
 
@@ -807,6 +811,7 @@ def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_
         lines.append(_forbid_sorry_line(ctx))
         lines.append(_jobs_line(1))
         lines.append(_module_system_line(ctx))
+        lines += _lean_option_lines(ctx)
         lines += dep_lines
         ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
 
@@ -878,6 +883,7 @@ def _lean_library_impl(ctx):
     jobs = _compile_jobs(ctx, len(units))
     lines.append(_jobs_line(jobs))
     lines.append(_module_system_line(ctx))
+    lines += _lean_option_lines(ctx)
     lines += _dep_manifest_lines(dep_files, dep_marker_dirs, consumer_tops)
 
     ctx.actions.write(output = manifest, content = "\n".join(lines) + "\n")
@@ -919,6 +925,13 @@ lean_library = rule(
         ),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "module_system": _MODULE_SYSTEM_ATTR,
+        "lean_options": attr.string_list(
+            default = [],
+            doc = "Options for every source of this library, as `name=value`: " +
+                  "`[\"autoImplicit=false\", \"linter.missingDocs=true\"]`. Each is " +
+                  "passed to `lean` as `-Dname=value`, which is what a Lake package's " +
+                  "`leanOptions` does.",
+        ),
         "module_imports": attr.string_list_dict(
             default = {},
             doc = "Which sources of this target each source imports, as paths relative " +

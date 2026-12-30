@@ -42,5 +42,8 @@ bzl_library(
     name = "lake_bzl",
     srcs = ["lake.bzl"],
     visibility = ["//docs:__pkg__"],
-    deps = ["//lean/private:known_lean_versions_bzl"],
+    deps = [
+        ":imports_bzl",
+        "//lean/private:known_lean_versions_bzl",
+    ],
 )

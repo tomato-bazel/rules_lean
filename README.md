@@ -212,6 +212,21 @@ mathlib's transitive deps), pass `allow_source_build = True` to `lake.workspace`
 — the rule then runs `lake build <pkg>` to compile oleans from source. Slow
 but unavoidable for custom deps.
 
+Or have Bazel compile the package. Name it in `action_packages`, and its
+sources become a `lean_library` with one action per file, built, cached and
+run remotely like your own targets:
+
+```starlark
+lake.workspace(
+    name = "lake_deps",
+    action_packages = ["batteries"],
+    ...
+)
+```
+
+The label stays `@lake_deps//:batteries`. This is for packages of plain Lean
+sources configured in `lakefile.toml`.
+
 ### What's not (yet) hermetic
 
 - Lean versions that aren't pinned in `known_lean_versions.bzl` download
