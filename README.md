@@ -24,7 +24,7 @@ common --registry=https://bcr.bazel.build/
 Then in `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "rules_lean", version = "0.9.0")
+bazel_dep(name = "rules_lean", version = "0.10.0")
 
 lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
 lake.workspace(
