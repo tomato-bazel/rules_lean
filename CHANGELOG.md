@@ -17,6 +17,13 @@ it. Lake packages cannot be linked this way yet. `lean_toolchain` has two new
 optional attributes for this, `leanc` and `linker_files`; the toolchains of
 `lake.workspace` set them.
 
+A toolchain without Lake files. `lake.toolchain(name = "lean", version =
+"4.37.0")` creates a repository with `:lean_toolchain_def` and
+`//toolchains:all`, the targets a `lake.workspace` has, for a project that
+uses no Lake packages. It needs no lakefile and no manifest, and fetching it
+runs no command; Lean is downloaded when a build first uses it. The version
+can also be read from a `lean-toolchain` file with `lean_toolchain = ...`.
+
 ## 0.9.0 — Lake packages compiled by Bazel, whole-module axiom audits, checksums for every download
 
 A Lake package can be compiled by Bazel. `lake.workspace` has a new attribute,

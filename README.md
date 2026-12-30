@@ -41,6 +41,19 @@ If actions run on another kind of machine than Bazel does (a Mac with Linux
 remote workers, say), register `@lake_deps//toolchains:all` instead. It holds
 one Lean per platform, and Bazel picks by the machine each action runs on.
 
+If your project uses no Lake packages, you need no lakefile and no manifest.
+`lake.toolchain` gives you Lean alone:
+
+```starlark
+lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
+lake.toolchain(
+    name = "lean",
+    version = "4.37.0",  # or lean_toolchain = "//:lean-toolchain"
+)
+use_repo(lake, "lean")
+register_toolchains("@lean//:lean_toolchain_def")
+```
+
 ## Quick start
 
 Your repo root needs three Lake-convention files:
