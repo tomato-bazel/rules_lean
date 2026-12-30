@@ -143,7 +143,7 @@ jobs:
   # them. That is how two things went unseen: sources that begin with `module`
   # did not build, and a `sorry` behind `set_option warn.sorry false` passed.
   #
-  # `@lake_deps_modules` is a second, package-free workspace on 4.37.0.
+  # `@lake_deps_modules` is Lean 4.37.0 alone, made by `lake.toolchain`.
   # --extra_toolchains puts its toolchain ahead of the registered 4.29.1 one.
   # The module_system targets are `manual` (they cannot build on 4.29.1), so
   # they are named here; the negatives are run with the exit code asserted.

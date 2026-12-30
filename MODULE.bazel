@@ -43,11 +43,9 @@ lake.workspace(
 # Dev-only: Lean 4.37.0 with no packages, for //examples/module_system. It is
 # registered second, so every other target keeps the 4.29.1 toolchain above;
 # the module_system CI job puts this one first with --extra_toolchains.
-lake.workspace(
+lake.toolchain(
     name = "lake_deps_modules",
-    lake_manifest = "//examples/module_system:lake-manifest.json",
-    lakefile = "//examples/module_system:lakefile.lean",
-    lean_toolchain = "//examples/module_system:lean-toolchain",
+    version = "4.37.0",
 )
 use_repo(lake, "lake_deps_actions", "lake_deps_modules", "lake_deps_smoke")
 

@@ -49,6 +49,12 @@ Use via the module extension:
         deps = ["@lake_deps//:mathlib", "@lake_deps//:batteries"],
     )
 
+A project with no Lake packages needs no lakefile and no manifest:
+
+    lake.toolchain(name = "lean", version = "4.37.0")
+    use_repo(lake, "lean")
+    register_toolchains("@lean//:lean_toolchain_def")
+
 Hermeticity:
   - The Lean toolchain is downloaded with a known sha256 (see
     private/known_lean_versions.bzl) when the version is pinned there.
@@ -129,6 +135,7 @@ Extracts the Lean toolchain once; shared by all lake.workspace repos of the same
 
 <pre>
 lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
+lake.toolchain(<a href="#lake.toolchain-name">name</a>, <a href="#lake.toolchain-lean_sha256">lean_sha256</a>, <a href="#lake.toolchain-lean_toolchain">lean_toolchain</a>, <a href="#lake.toolchain-version">version</a>)
 lake.workspace(<a href="#lake.workspace-name">name</a>, <a href="#lake.workspace-action_packages">action_packages</a>, <a href="#lake.workspace-allow_source_build">allow_source_build</a>, <a href="#lake.workspace-cache_roots">cache_roots</a>, <a href="#lake.workspace-emit_imports_manifest">emit_imports_manifest</a>,
                <a href="#lake.workspace-lake_manifest">lake_manifest</a>, <a href="#lake.workspace-lakefile">lakefile</a>, <a href="#lake.workspace-lean_sha256">lean_sha256</a>, <a href="#lake.workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake.workspace-olean_cache">olean_cache</a>,
                <a href="#lake.workspace-olean_cache_packages">olean_cache_packages</a>, <a href="#lake.workspace-olean_cache_sha256">olean_cache_sha256</a>)
@@ -136,6 +143,21 @@ lake.workspace(<a href="#lake.workspace-name">name</a>, <a href="#lake.workspace
 
 
 **TAG CLASSES**
+
+<a id="lake.toolchain"></a>
+
+### toolchain
+
+A Lean toolchain for a project with no Lake packages: no lakefile and no manifest. Creates the repository `name` with `:lean_toolchain_def` and `//toolchains:all`, the same targets a `lake.workspace` has.
+
+**Attributes**
+
+| Name  | Description | Type | Mandatory | Default |
+| :------------- | :------------- | :------------- | :------------- | :------------- |
+| <a id="lake.toolchain-name"></a>name |  The name of the repository to create.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="lake.toolchain-lean_sha256"></a>lean_sha256 |  The sha256 of the Lean release archive per platform (`linux_x86_64`, `linux_aarch64`, `darwin_x86_64`, `darwin_aarch64`), for a Lean version this release of rules_lean does not pin. Without it such a version is downloaded unverified, and the warning prints the line to add here.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> String</a> | optional |  `{}`  |
+| <a id="lake.toolchain-lean_toolchain"></a>lean_toolchain |  A `lean-toolchain` file to read the version from, so that Bazel and an editor agree on it. Give this or `version`.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="lake.toolchain-version"></a>version |  The Lean version, such as `4.37.0`. `v4.37.0` and `leanprover/lean4:v4.37.0` mean the same. Give this or `lean_toolchain`.   | String | optional |  `""`  |
 
 <a id="lake.workspace"></a>
 
