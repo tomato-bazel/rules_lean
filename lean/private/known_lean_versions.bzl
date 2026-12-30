@@ -8,8 +8,9 @@ demand and does not promise to keep byte-stable:
     curl -fsSL https://github.com/leanprover/lean4/releases/download/v<V>/<asset> \\
       | shasum -a 256
 
-Unpinned versions can still be downloaded (unverified) — `lake_workspace`
-will emit a warning. Always prefer pinning.
+A version without an entry is verified when the workspace gives its checksum
+in `lake.workspace(lean_sha256 = ...)`, and downloaded unverified with a
+warning otherwise. Always prefer pinning.
 """
 
 # Map: lean version tag (with leading 'v') -> { platform -> sha256 hex }.

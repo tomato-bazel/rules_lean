@@ -73,7 +73,8 @@ load("@rules_lean//lean:lake.bzl", "lake_workspace")
 
 lake_workspace(<a href="#lake_workspace-name">name</a>, <a href="#lake_workspace-action_packages">action_packages</a>, <a href="#lake_workspace-allow_source_build">allow_source_build</a>, <a href="#lake_workspace-cache_roots">cache_roots</a>, <a href="#lake_workspace-emit_imports_manifest">emit_imports_manifest</a>,
                <a href="#lake_workspace-lake_manifest">lake_manifest</a>, <a href="#lake_workspace-lakefile">lakefile</a>, <a href="#lake_workspace-lean_dist_lake">lean_dist_lake</a>, <a href="#lake_workspace-lean_dist_platform_toolchains">lean_dist_platform_toolchains</a>,
-               <a href="#lake_workspace-lean_dist_toolchain">lean_dist_toolchain</a>, <a href="#lake_workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake_workspace-olean_cache">olean_cache</a>, <a href="#lake_workspace-olean_cache_packages">olean_cache_packages</a>)
+               <a href="#lake_workspace-lean_dist_toolchain">lean_dist_toolchain</a>, <a href="#lake_workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake_workspace-olean_cache">olean_cache</a>, <a href="#lake_workspace-olean_cache_packages">olean_cache_packages</a>,
+               <a href="#lake_workspace-olean_cache_sha256">olean_cache_sha256</a>)
 </pre>
 
 Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchain_def` + one `lean_prebuilt_library` per resolved Lake package (target name = Lake's directory name).
@@ -96,6 +97,7 @@ Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchai
 | <a id="lake_workspace-lean_toolchain"></a>lean_toolchain |  The `lean-toolchain` file. Drives both Lake's toolchain choice and the Lean binary Bazel downloads.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake_workspace-olean_cache"></a>olean_cache |  Base URL/path for prebuilt-olean tarballs (a private cache — never public by default). The LEAN_OLEAN_CACHE repo_env overrides it. Empty → packages without an upstream cache fall back to source build.   | String | optional |  `""`  |
 | <a id="lake_workspace-olean_cache_packages"></a>olean_cache_packages |  Lake packages to fetch from the olean cache instead of source-building (e.g. ["cslib"]). Needs a configured cache base; artifact path is <base>/<pkg>-<rev12>-<leanver>-<platform>.tar.gz (the .lake/build tree).   | List of strings | optional |  `[]`  |
+| <a id="lake_workspace-olean_cache_sha256"></a>olean_cache_sha256 |  The sha256 of each olean cache download, keyed by its file name (`<package>-<rev12>-<leanversion>-<platform>.tar.gz`). A download that is named here is verified. One that is not is fetched unverified, and the warning prints the line to add.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> String</a> | optional |  `{}`  |
 
 
 <a id="lean_dist"></a>
@@ -105,7 +107,7 @@ Materializes a Lake workspace as a Bazel external repo. Produces `:lean_toolchai
 <pre>
 load("@rules_lean//lean:lake.bzl", "lean_dist")
 
-lean_dist(<a href="#lean_dist-name">name</a>, <a href="#lean_dist-platform">platform</a>, <a href="#lean_dist-version">version</a>)
+lean_dist(<a href="#lean_dist-name">name</a>, <a href="#lean_dist-platform">platform</a>, <a href="#lean_dist-sha256">sha256</a>, <a href="#lean_dist-version">version</a>)
 </pre>
 
 Extracts the Lean toolchain once; shared by all lake.workspace repos of the same version (deduplicates the multi-GB toolchain across workspaces).
@@ -117,6 +119,7 @@ Extracts the Lean toolchain once; shared by all lake.workspace repos of the same
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="lean_dist-name"></a>name |  A unique name for this repository.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="lean_dist-platform"></a>platform |  The platform to download for. Empty: the machine Bazel runs on.   | String | optional |  `""`  |
+| <a id="lean_dist-sha256"></a>sha256 |  The archive's sha256 per platform, for a version rules_lean does not pin.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> String</a> | optional |  `{}`  |
 | <a id="lean_dist-version"></a>version |  Lean version tag (e.g. 'v4.30.0-rc2').   | String | required |  |
 
 
@@ -127,7 +130,8 @@ Extracts the Lean toolchain once; shared by all lake.workspace repos of the same
 <pre>
 lake = use_extension("@rules_lean//lean:lake.bzl", "lake")
 lake.workspace(<a href="#lake.workspace-name">name</a>, <a href="#lake.workspace-action_packages">action_packages</a>, <a href="#lake.workspace-allow_source_build">allow_source_build</a>, <a href="#lake.workspace-cache_roots">cache_roots</a>, <a href="#lake.workspace-emit_imports_manifest">emit_imports_manifest</a>,
-               <a href="#lake.workspace-lake_manifest">lake_manifest</a>, <a href="#lake.workspace-lakefile">lakefile</a>, <a href="#lake.workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake.workspace-olean_cache">olean_cache</a>, <a href="#lake.workspace-olean_cache_packages">olean_cache_packages</a>)
+               <a href="#lake.workspace-lake_manifest">lake_manifest</a>, <a href="#lake.workspace-lakefile">lakefile</a>, <a href="#lake.workspace-lean_sha256">lean_sha256</a>, <a href="#lake.workspace-lean_toolchain">lean_toolchain</a>, <a href="#lake.workspace-olean_cache">olean_cache</a>,
+               <a href="#lake.workspace-olean_cache_packages">olean_cache_packages</a>, <a href="#lake.workspace-olean_cache_sha256">olean_cache_sha256</a>)
 </pre>
 
 
@@ -148,8 +152,10 @@ lake.workspace(<a href="#lake.workspace-name">name</a>, <a href="#lake.workspace
 | <a id="lake.workspace-emit_imports_manifest"></a>emit_imports_manifest |  Populate `@<ws>//:lake_imports_manifest`. Off by default: producing it compiles the RulesLean `oleanImports` CLI (~149 MB of `.lake/build/`) per workspace, and building Lean code never needs it. The target exists either way — empty when off. See the repo rule's attr.   | Boolean | optional |  `False`  |
 | <a id="lake.workspace-lake_manifest"></a>lake_manifest |  -   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake.workspace-lakefile"></a>lakefile |  -   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="lake.workspace-lean_sha256"></a>lean_sha256 |  The sha256 of the Lean release archive per platform (`linux_x86_64`, `linux_aarch64`, `darwin_x86_64`, `darwin_aarch64`), for a Lean version this release of rules_lean does not pin. Without it such a version is downloaded unverified, and the warning prints the line to add here.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> String</a> | optional |  `{}`  |
 | <a id="lake.workspace-lean_toolchain"></a>lean_toolchain |  -   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 | <a id="lake.workspace-olean_cache"></a>olean_cache |  Base URL/path for prebuilt-olean tarballs (private; overridden by the LEAN_OLEAN_CACHE repo_env). Empty → source-build packages with no cache.   | String | optional |  `""`  |
 | <a id="lake.workspace-olean_cache_packages"></a>olean_cache_packages |  Lake packages to fetch from the olean cache instead of building.   | List of strings | optional |  `[]`  |
+| <a id="lake.workspace-olean_cache_sha256"></a>olean_cache_sha256 |  The sha256 of each olean cache download, keyed by its file name. See the repo rule's attr.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> String</a> | optional |  `{}`  |
 
 

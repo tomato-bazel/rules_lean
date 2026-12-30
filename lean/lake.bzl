@@ -102,24 +102,38 @@ def _parse_lean_toolchain(content):
     return version
 
 def _download_lean(rctx, version, platform):
-    """Download the toolchain. Returns whether a pinned sha256 verified it."""
+    """Download the toolchain. Returns whether a sha256 verified it."""
     asset_template = PLATFORM_ASSETS.get(platform)
     if not asset_template:
         fail("rules_lean: no asset template for platform %s" % platform)
     asset = asset_template.format(v = version.lstrip("v"))
-    sha = KNOWN_LEAN_VERSIONS.get(version, {}).get(platform, "")
+    known = KNOWN_LEAN_VERSIONS.get(version, {}).get(platform, "")
+    given = rctx.attr.sha256.get(platform, "")
+    if known and given and known != given:
+        fail(("rules_lean: lean_sha256 gives {given} for Lean {v} on {p}, but rules_lean " +
+              "pins {known} for it. Remove the entry: this version is already verified.").format(
+            given = given,
+            v = version,
+            p = platform,
+            known = known,
+        ))
+    sha = known or given
     url = "{base}/{ver}/{asset}".format(base = LEAN_RELEASE_BASE, ver = version, asset = asset)
-    if not sha:
-        # buildifier: disable=print
-        print("rules_lean: WARNING — no pinned sha256 for Lean %s on %s; downloading unverified. " %
-              (version, platform) +
-              "Add an entry to known_lean_versions.bzl for hermetic builds.")
-    rctx.download_and_extract(
+    downloaded = rctx.download_and_extract(
         url = url,
         sha256 = sha,
         output = "lean_toolchain",
         stripPrefix = asset.removesuffix(".zip"),
     )
+    if not sha:
+        # buildifier: disable=print
+        print(("rules_lean: WARNING: Lean {v} for {p} was downloaded without a checksum, " +
+               "because this release of rules_lean has none for it. To have it verified, " +
+               "add to lake.workspace:\n    lean_sha256 = {{\"{p}\": \"{sha}\"}},").format(
+            v = version,
+            p = platform,
+            sha = downloaded.sha256,
+        ))
     return bool(sha)
 
 # ── Shared Lean toolchain distribution ────────────────────────────────────────
@@ -209,6 +223,10 @@ lean_dist = repository_rule(
             default = "",
             values = [""] + sorted(_PLATFORM_CONSTRAINTS.keys()),
             doc = "The platform to download for. Empty: the machine Bazel runs on.",
+        ),
+        "sha256": attr.string_dict(
+            default = {},
+            doc = "The archive's sha256 per platform, for a version rules_lean does not pin.",
         ),
     },
     doc = "Extracts the Lean toolchain once; shared by all lake.workspace repos of " +
@@ -590,10 +608,21 @@ def _fetch_prebuilt_oleans(rctx):
 
         # Tarball = the package's `.lake/build` tree, so it unpacks straight back to
         # where `lake build` would have produced it; the source-build loop then skips it.
-        rctx.download_and_extract(
+        artifact = url[len(base) + 1:]
+        sha = rctx.attr.olean_cache_sha256.get(artifact, "")
+        downloaded = rctx.download_and_extract(
             url = url,
+            sha256 = sha,
             output = "lake_ws/.lake/packages/{p}/.lake".format(p = pkg),
         )
+        if not sha:
+            # buildifier: disable=print
+            print(("rules_lean: WARNING: {a} was downloaded from the olean cache without a " +
+                   "checksum. To have it verified, add to lake.workspace:\n" +
+                   "    olean_cache_sha256 = {{\"{a}\": \"{sha}\"}},").format(
+                a = artifact,
+                sha = downloaded.sha256,
+            ))
 
 def _lake_workspace_impl(rctx):
     # Use the shared Lean toolchain (extracted once by the `@<lean_dist>` repo the
@@ -870,6 +899,13 @@ lake_workspace = repository_rule(
                   "(e.g. [\"cslib\"]). Needs a configured cache base; artifact path is " +
                   "<base>/<pkg>-<rev12>-<leanver>-<platform>.tar.gz (the .lake/build tree).",
         ),
+        "olean_cache_sha256": attr.string_dict(
+            default = {},
+            doc = "The sha256 of each olean cache download, keyed by its file name " +
+                  "(`<package>-<rev12>-<leanversion>-<platform>.tar.gz`). A download " +
+                  "that is named here is verified. One that is not is fetched " +
+                  "unverified, and the warning prints the line to add.",
+        ),
         "emit_imports_manifest": attr.bool(
             default = False,
             doc = "If True, populate `@<ws>//:lake_imports_manifest` (the " +
@@ -934,12 +970,26 @@ def _lake_extension_impl(mctx):
             resolved.append((tag, version))
 
     for version in seen_versions:
-        lean_dist(name = _dist_name(version), version = version)
+        sha256 = {}
+        for tag, tag_version in resolved:
+            if tag_version != version:
+                continue
+            for platform, sha in tag.lean_sha256.items():
+                if platform not in _PLATFORM_CONSTRAINTS:
+                    fail("rules_lean: lean_sha256 of workspace {} names platform {}; the platforms are {}".format(
+                        tag.name,
+                        platform,
+                        sorted(_PLATFORM_CONSTRAINTS.keys()),
+                    ))
+                if sha256.get(platform, sha) != sha:
+                    fail("rules_lean: two lake.workspace tags give different lean_sha256 values for Lean {} on {}".format(version, platform))
+                sha256[platform] = sha
+        lean_dist(name = _dist_name(version), version = version, sha256 = sha256)
 
         # One more per platform, for actions that run on another kind of
         # machine than Bazel does. Bazel fetches one only when a build uses it.
         for platform in _PLATFORM_CONSTRAINTS:
-            lean_dist(name = _dist_name(version) + "_" + platform, version = version, platform = platform)
+            lean_dist(name = _dist_name(version) + "_" + platform, version = version, platform = platform, sha256 = sha256)
 
     for tag, version in resolved:
         dist = _dist_name(version)
@@ -953,6 +1003,7 @@ def _lake_extension_impl(mctx):
             cache_roots = tag.cache_roots,
             olean_cache = tag.olean_cache,
             olean_cache_packages = tag.olean_cache_packages,
+            olean_cache_sha256 = tag.olean_cache_sha256,
             emit_imports_manifest = tag.emit_imports_manifest,
             lean_dist_lake = "@%s//:lean_toolchain/bin/lake" % dist,
             lean_dist_toolchain = "@%s//:lean_toolchain" % dist,
@@ -988,6 +1039,18 @@ _workspace_tag = tag_class(attrs = {
     "olean_cache_packages": attr.string_list(
         default = [],
         doc = "Lake packages to fetch from the olean cache instead of building.",
+    ),
+    "olean_cache_sha256": attr.string_dict(
+        default = {},
+        doc = "The sha256 of each olean cache download, keyed by its file name. " +
+              "See the repo rule's attr.",
+    ),
+    "lean_sha256": attr.string_dict(
+        default = {},
+        doc = "The sha256 of the Lean release archive per platform (`linux_x86_64`, " +
+              "`linux_aarch64`, `darwin_x86_64`, `darwin_aarch64`), for a Lean version " +
+              "this release of rules_lean does not pin. Without it such a version is " +
+              "downloaded unverified, and the warning prints the line to add here.",
     ),
     "emit_imports_manifest": attr.bool(
         default = False,
