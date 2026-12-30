@@ -65,6 +65,8 @@ LeanToolchainInfo = provider(
     fields = {
         "lean": "File: the lean compiler binary (executable).",
         "runtime": "depset[File]: stdlib oleans, shared libs, etc.",
+        "leanc": "File or None: the C compiler driver that ships with Lean, for native executables.",
+        "linker_files": "depset[File] or None: what `leanc` reads: the bundled clang, linker, headers and static libraries.",
     },
 )
 
@@ -74,6 +76,8 @@ LeanInfo = provider(
     fields = {
         "markers": "depset[File]: each marker's parent directory IS a LEAN_PATH entry.",
         "files": "depset[File]: all .olean files (and the marker) needed when this lib is consumed.",
+        "native": "bool: whether `objects` holds this library's code and that of all its deps. Absent means False.",
+        "objects": "depset[File]: object files to link into a native executable. Absent means none.",
     },
 )
 
@@ -296,6 +300,8 @@ def _lean_toolchain_impl(ctx):
         leantc = LeanToolchainInfo(
             lean = ctx.executable.lean,
             runtime = ctx.attr.runtime[DefaultInfo].files,
+            leanc = ctx.executable.leanc,
+            linker_files = ctx.attr.linker_files[DefaultInfo].files if ctx.attr.linker_files else None,
         ),
     )]
 
@@ -309,6 +315,16 @@ lean_toolchain = rule(
             mandatory = True,
         ),
         "runtime": attr.label(mandatory = True),
+        "leanc": attr.label(
+            executable = True,
+            cfg = "exec",
+            allow_single_file = True,
+            doc = "The `leanc` of the distribution. Only native executables need it.",
+        ),
+        "linker_files": attr.label(
+            doc = "What `leanc` reads: the bundled clang and linker, the headers and " +
+                  "the static libraries. Only native executables need it.",
+        ),
     },
 )
 
@@ -772,6 +788,53 @@ def _import_closures(name, rels, module_imports):
         closures[rel] = sorted(seen.keys())
     return closures
 
+_NATIVE_LIBRARY_DOC = (
+    "If True, also keep the C code Lean generates for each source and compile it, " +
+    "so that a `lean_binary` with `native = True` can link this library. Every " +
+    "library such a binary depends on needs it."
+)
+
+def _declare_c_units(ctx, units):
+    """[(rel, File)]: the C file of each source, when the target is `native`."""
+    if not ctx.attr.native:
+        return []
+    return [
+        (rel, ctx.actions.declare_file("{}_c/{}.c".format(ctx.label.name, rel[:-len(".lean")])))
+        for (_, rel, _) in units
+    ]
+
+def _compile_c_units(ctx, tc, c_units):
+    """Compile each generated C file to an object, one action per file."""
+    if not c_units:
+        return []
+    if not tc.leanc:
+        fail("{}: native = True needs a Lean toolchain with `leanc` (lean_toolchain(leanc = ..., linker_files = ...)). The toolchains of lake.workspace have it.".format(ctx.label))
+    objects = []
+    for rel, c_file in c_units:
+        obj = ctx.actions.declare_file("{}_c/{}.o".format(ctx.label.name, rel[:-len(".lean")]))
+        ctx.actions.run(
+            executable = tc.leanc,
+            arguments = ["-c", "-O3", "-DNDEBUG", "-o", obj.path, c_file.path],
+            inputs = depset([c_file], transitive = [tc.linker_files]),
+            outputs = [obj],
+            mnemonic = "LeanCc",
+            progress_message = "Compiling C of Lean module %s of %s" % (rel, ctx.label.name),
+        )
+        objects.append(obj)
+    return objects
+
+def _dep_objects(ctx):
+    """The objects of every dep, for a native target. Fails on a dep without them."""
+    objects = []
+    for dep in ctx.attr.deps:
+        info = dep[LeanInfo]
+        if not getattr(info, "native", False):
+            fail(("{me}: native = True, but its dependency {dep} has no native code. " +
+                  "Set native = True on {dep} too (a lean_library), since an executable " +
+                  "links the code of everything it imports.").format(me = ctx.label, dep = dep.label))
+        objects.append(info.objects)
+    return depset(transitive = objects)
+
 def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_files, dep_marker_dirs, consumer_tops):
     """One action per source: a change rebuilds only the files that import it.
 
@@ -792,6 +855,8 @@ def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_
             for ext in _COMPANION_EXTS:
                 compiled[rel].append((ctx.actions.declare_file("{}/{}{}".format(root_dir, base, ext)), base + ext))
 
+    c_units = _declare_c_units(ctx, units)
+    c_by_rel = {rel: c_file for rel, c_file in c_units}
     own_files = [marker]
     for src, rel, _ in units:
         manifest = ctx.actions.declare_file("{}.{}.topo_manifest".format(name, rel[:-len(".lean")].replace("/", ".")))
@@ -803,6 +868,8 @@ def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_
             "output\t" + rel + "\t" + compiled[rel][0][0].path,
             "declared_imports\t" + rel + "\t" + ",".join(ctx.attr.module_imports[rel]),
         ]
+        if rel in c_by_rel:
+            lines.append("c_output\t" + rel + "\t" + c_by_rel[rel].path)
         imported = []
         for d in closures[rel]:
             for f, staged_at in compiled[d]:
@@ -817,6 +884,8 @@ def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_
 
         outputs = [f for f, _ in compiled[rel]]
         own_files += outputs
+        if rel in c_by_rel:
+            outputs = outputs + [c_by_rel[rel]]
         ctx.actions.run(
             executable = tc.lean,
             arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
@@ -836,6 +905,8 @@ def _lean_library_per_module(ctx, tc, root_dir, units, marker, dep_markers, dep_
         LeanInfo(
             markers = depset([marker], transitive = [dep_markers]),
             files = depset(own_files, transitive = [dep_files]),
+            native = ctx.attr.native,
+            objects = depset(_compile_c_units(ctx, tc, c_units), transitive = [_dep_objects(ctx)]) if ctx.attr.native else depset(),
         ),
     ]
 
@@ -878,6 +949,8 @@ def _lean_library_impl(ctx):
         lines.append("stage\t" + src.path + "\t" + rel)
         lines.append("module\t" + rel)
         lines.append("output\t" + rel + "\t" + olean.path)
+    c_units = _declare_c_units(ctx, units)
+    lines += ["c_output\t" + rel + "\t" + c_file.path for rel, c_file in c_units]
 
     lines.append(_forbid_sorry_line(ctx))
     jobs = _compile_jobs(ctx, len(units))
@@ -893,7 +966,7 @@ def _lean_library_impl(ctx):
         executable = tc.lean,
         arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
         env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
-        outputs = own_files,
+        outputs = own_files + [c_file for _, c_file in c_units],
         inputs = depset(
             direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _, _) in units],
             transitive = [tc.runtime, dep_files],
@@ -908,6 +981,8 @@ def _lean_library_impl(ctx):
         LeanInfo(
             markers = depset([marker], transitive = [dep_markers]),
             files = depset(own_files, transitive = [dep_files]),
+            native = ctx.attr.native,
+            objects = depset(_compile_c_units(ctx, tc, c_units), transitive = [_dep_objects(ctx)]) if ctx.attr.native else depset(),
         ),
     ]
 
@@ -932,6 +1007,7 @@ lean_library = rule(
                   "passed to `lean` as `-Dname=value`, which is what a Lake package's " +
                   "`leanOptions` does.",
         ),
+        "native": attr.bool(default = False, doc = _NATIVE_LIBRARY_DOC),
         "module_imports": attr.string_list_dict(
             default = {},
             doc = "Which sources of this target each source imports, as paths relative " +
@@ -999,6 +1075,8 @@ def _lean_binary_impl(ctx):
         lines.append("stage\t" + src.path + "\t" + rel)
         lines.append("module\t" + rel)
         lines.append("output\t" + rel + "\t" + olean.path)
+    c_units = _declare_c_units(ctx, units)
+    lines += ["c_output\t" + rel + "\t" + c_file.path for rel, c_file in c_units]
     lines.append(_forbid_sorry_line(ctx))
     jobs = _compile_jobs(ctx, len(units))
     lines.append(_jobs_line(jobs))
@@ -1011,7 +1089,7 @@ def _lean_binary_impl(ctx):
         executable = tc.lean,
         arguments = ["--run", ctx.attr._driver[LeanToolsInfo].driver.path, manifest.path],
         env = {"LEAN_PATH": ctx.attr._driver[LeanToolsInfo].lean_path},
-        outputs = own_oleans + [marker],
+        outputs = own_oleans + [marker] + [c_file for _, c_file in c_units],
         inputs = depset(
             direct = _tools(ctx) + [manifest, tc.lean] + [s for (s, _, _) in units],
             transitive = [tc.runtime, dep_files],
@@ -1020,6 +1098,25 @@ def _lean_binary_impl(ctx):
         resource_set = _resource_set(jobs),
         progress_message = "Lean binary %s" % name,
     )
+
+    if ctx.attr.native:
+        # A real executable: the C that Lean generated for these sources and
+        # for every library they import, linked by the toolchain's own `leanc`.
+        # It needs no Lean at run time.
+        objects = depset(_compile_c_units(ctx, tc, c_units), transitive = [_dep_objects(ctx)])
+        binary = ctx.actions.declare_file(name)
+        args = ctx.actions.args()
+        args.add("-o", binary)
+        args.add_all(objects)
+        ctx.actions.run(
+            executable = tc.leanc,
+            arguments = [args],
+            inputs = depset(transitive = [objects, tc.linker_files]),
+            outputs = [binary],
+            mnemonic = "LeanLink",
+            progress_message = "Linking Lean executable %s" % name,
+        )
+        return [DefaultInfo(executable = binary, files = depset([binary]))]
 
     # Runner: `lean --run <entry-source> "$@"` with LEAN_PATH = the olean root.
     lean_rf = tc.lean.short_path
@@ -1076,11 +1173,20 @@ lean_binary = rule(
         "deps": attr.label_list(providers = [LeanInfo]),
         "forbid_sorry": _FORBID_SORRY_ATTR,
         "module_system": _MODULE_SYSTEM_ATTR,
+        "native": attr.bool(
+            default = False,
+            doc = "If True, build a real executable: the C code Lean generates for " +
+                  "the sources and for every library they import, compiled and " +
+                  "linked with the `leanc` of the toolchain. It starts at once and " +
+                  "needs no Lean at run time. Every `lean_library` in `deps` needs " +
+                  "`native = True` too. If False (the default), the target runs its " +
+                  "entry with `lean --run`.",
+        ),
         "_compile_jobs": _COMPILE_JOBS_ATTR,
         "_driver": _DRIVER_ATTR,
     },
     toolchains = ["@rules_lean//lean:toolchain_type"],
-    doc = "A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv.",
+    doc = "A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv. With `native = True` it is compiled to machine code.",
 )
 
 # =============================================================================

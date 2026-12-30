@@ -35,6 +35,8 @@ at the exec root or the run step `cwd`s into the work dir.
   module_system <0|1>             (0/1; the outputs are `module` sources)
   sorry_check <file>              (0/1; with forbid_sorry, the program that reads
                                    the compiled modules for `sorryAx`)
+  c_output  <rel>\t<dest .c>      (0+; also emit this module's C code, for a
+                                   native executable)
   expect_failure <rel>            (0/1; this module must be REFUSED by `lean`)
   expect_error <text>             (0+; with expect_failure, text that the
                                    compiler's output must contain)
@@ -192,6 +194,7 @@ structure Job where
   stages : List (String × String) := []   -- (src, rel)
   modules : List String := []              -- rels to compile
   outputs : List (String × String) := []   -- (rel, dest olean)
+  cOutputs : List (String × String) := []  -- (rel, dest .c)
 
 private def parseManifest (content : String) : Job := Id.run do
   let mut j : Job := {}
@@ -214,6 +217,7 @@ private def parseManifest (content : String) : Job := Id.run do
     | ["stage", src, rel] => j := { j with stages := j.stages ++ [(src, rel)] }
     | ["module", rel] => j := { j with modules := j.modules ++ [rel] }
     | ["output", rel, dst] => j := { j with outputs := j.outputs ++ [(rel, dst)] }
+    | ["c_output", rel, dst] => j := { j with cOutputs := j.cOutputs ++ [(rel, dst)] }
     | _ => pure ()
   return j
 
@@ -293,6 +297,7 @@ def main (args : List String) : IO UInt32 := do
     let compileOne := fun (rel : String) => IO.Process.output {
       cmd := leanBin
       args := #["--root=" ++ work] ++ j.leanArgs.toArray ++
+        (if j.cOutputs.any (·.1 == rel) then #["-c", work ++ "/" ++ rel ++ ".c"] else #[]) ++
         #["-o", work ++ "/" ++ oleanRel rel, work ++ "/" ++ rel]
       env := #[("LEAN_PATH", some leanPath)]
     }
@@ -416,6 +421,9 @@ def main (args : List String) : IO UInt32 := do
           copyFile (srcBase ++ ".ir.sig") (dstBase ++ ".ir.sig")
         else
           IO.FS.writeFile (fp (dstBase ++ ".ir.sig")) ""
+
+    for (rel, dst) in j.cOutputs do
+      copyFile (work ++ "/" ++ rel ++ ".c") (abs dst)
 
     -- 5. Optionally `--run` the entry (cwd = work, so its relative file opens
     --    resolve to staged data). Capture stdout to a file, or pass it through.

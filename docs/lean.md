@@ -88,10 +88,10 @@ Fail the build unless the transitive axiom dependencies of every named theorem, 
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_binary")
 
-lean_binary(<a href="#lean_binary-name">name</a>, <a href="#lean_binary-deps">deps</a>, <a href="#lean_binary-srcs">srcs</a>, <a href="#lean_binary-entry">entry</a>, <a href="#lean_binary-forbid_sorry">forbid_sorry</a>, <a href="#lean_binary-module_system">module_system</a>)
+lean_binary(<a href="#lean_binary-name">name</a>, <a href="#lean_binary-deps">deps</a>, <a href="#lean_binary-srcs">srcs</a>, <a href="#lean_binary-entry">entry</a>, <a href="#lean_binary-forbid_sorry">forbid_sorry</a>, <a href="#lean_binary-module_system">module_system</a>, <a href="#lean_binary-native">native</a>)
 </pre>
 
-A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv.
+A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the entry with runtime argv. With `native = True` it is compiled to machine code.
 
 **ATTRIBUTES**
 
@@ -104,6 +104,7 @@ A runnable Lean executable: compiles srcs to an olean root and `lean --run`s the
 | <a id="lean_binary-entry"></a>entry |  Module-path of the src whose `main` is the entry point.   | String | required |  |
 | <a id="lean_binary-forbid_sorry"></a>forbid_sorry |  If True (the default), an admitted goal — `sorry`, or any tactic that elaborates to `sorryAx` — fails the build.<br><br>Lean reports `sorry` as a WARNING and exits 0, so before 0.7.0 an admitted theorem type-checked, the driver discarded the warning along with the rest of the compiler's output, and the target went green. A proof that is not a proof is the one thing a Lean ruleset must not report as passing.<br><br>Set False for a development tree that is deliberately mid-proof. It does not suppress the warning — that is now always printed — only the failure.   | Boolean | optional |  `True`  |
 | <a id="lean_binary-module_system"></a>module_system |  Set True when the sources use Lean's module system, that is, each begins with `module`. Lean then writes `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig` beside `X.olean`, importers need all of them, and the rule can only keep files it declares ahead of time. Every source of the target must be of the same kind: the build fails, naming the file and this attribute, when one is not.   | Boolean | optional |  `False`  |
+| <a id="lean_binary-native"></a>native |  If True, build a real executable: the C code Lean generates for the sources and for every library they import, compiled and linked with the `leanc` of the toolchain. It starts at once and needs no Lean at run time. Every `lean_library` in `deps` needs `native = True` too. If False (the default), the target runs its entry with `lean --run`.   | Boolean | optional |  `False`  |
 
 
 <a id="lean_emit"></a>
@@ -161,7 +162,7 @@ Expose an unpacked .olean release tarball as LeanInfo (no recompile).
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_library")
 
-lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-lean_options">lean_options</a>, <a href="#lean_library-module_imports">module_imports</a>, <a href="#lean_library-module_system">module_system</a>)
+lean_library(<a href="#lean_library-name">name</a>, <a href="#lean_library-deps">deps</a>, <a href="#lean_library-srcs">srcs</a>, <a href="#lean_library-forbid_sorry">forbid_sorry</a>, <a href="#lean_library-lean_options">lean_options</a>, <a href="#lean_library-module_imports">module_imports</a>, <a href="#lean_library-module_system">module_system</a>, <a href="#lean_library-native">native</a>)
 </pre>
 
 Compile .lean sources to a persistent .olean import-root tree and expose it as LeanInfo.
@@ -178,6 +179,7 @@ Compile .lean sources to a persistent .olean import-root tree and expose it as L
 | <a id="lean_library-lean_options"></a>lean_options |  Options for every source of this library, as `name=value`: `["autoImplicit=false", "linter.missingDocs=true"]`. Each is passed to `lean` as `-Dname=value`, which is what a Lake package's `leanOptions` does.   | List of strings | optional |  `[]`  |
 | <a id="lean_library-module_imports"></a>module_imports |  Which sources of this target each source imports, as paths relative to the package: `{"Lib/A.lean": ["Lib/B.lean"], "Lib/B.lean": []}`. When given, every source compiles in its own action, so a change rebuilds only the files that import it, directly or not, and the rest come from the cache. Without it the whole target is one action that recompiles every source on any change. Bazel has to know the imports before it reads the sources, which is why they are stated here. The `lean_imports` extension in `@rules_lean//lean:imports.bzl` writes the table from the sources. A table that lags behind the sources fails the build with a message naming the file and the import.   | <a href="https://bazel.build/rules/lib/dict">Dictionary: String -> List of strings</a> | optional |  `{}`  |
 | <a id="lean_library-module_system"></a>module_system |  Set True when the sources use Lean's module system, that is, each begins with `module`. Lean then writes `X.olean.server`, `X.olean.private`, `X.ir` and `X.ir.sig` beside `X.olean`, importers need all of them, and the rule can only keep files it declares ahead of time. Every source of the target must be of the same kind: the build fails, naming the file and this attribute, when one is not.   | Boolean | optional |  `False`  |
+| <a id="lean_library-native"></a>native |  If True, also keep the C code Lean generates for each source and compile it, so that a `lean_binary` with `native = True` can link this library. Every library such a binary depends on needs it.   | Boolean | optional |  `False`  |
 
 
 <a id="lean_main_test"></a>
@@ -304,7 +306,7 @@ lean_test(<a href="#lean_test-name">name</a>, <a href="#lean_test-deps">deps</a>
 <pre>
 load("@rules_lean//lean:lean.bzl", "lean_toolchain")
 
-lean_toolchain(<a href="#lean_toolchain-name">name</a>, <a href="#lean_toolchain-lean">lean</a>, <a href="#lean_toolchain-runtime">runtime</a>)
+lean_toolchain(<a href="#lean_toolchain-name">name</a>, <a href="#lean_toolchain-lean">lean</a>, <a href="#lean_toolchain-leanc">leanc</a>, <a href="#lean_toolchain-linker_files">linker_files</a>, <a href="#lean_toolchain-runtime">runtime</a>)
 </pre>
 
 
@@ -316,6 +318,8 @@ lean_toolchain(<a href="#lean_toolchain-name">name</a>, <a href="#lean_toolchain
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="lean_toolchain-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
 | <a id="lean_toolchain-lean"></a>lean |  -   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
+| <a id="lean_toolchain-leanc"></a>leanc |  The `leanc` of the distribution. Only native executables need it.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
+| <a id="lean_toolchain-linker_files"></a>linker_files |  What `leanc` reads: the bundled clang and linker, the headers and the static libraries. Only native executables need it.   | <a href="https://bazel.build/concepts/labels">Label</a> | optional |  `None`  |
 | <a id="lean_toolchain-runtime"></a>runtime |  -   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
 
@@ -326,7 +330,7 @@ lean_toolchain(<a href="#lean_toolchain-name">name</a>, <a href="#lean_toolchain
 <pre>
 load("@rules_lean//lean:lean.bzl", "LeanInfo")
 
-LeanInfo(<a href="#LeanInfo-markers">markers</a>, <a href="#LeanInfo-files">files</a>)
+LeanInfo(<a href="#LeanInfo-markers">markers</a>, <a href="#LeanInfo-files">files</a>, <a href="#LeanInfo-native">native</a>, <a href="#LeanInfo-objects">objects</a>)
 </pre>
 
 A Lean library: a directory of importable .olean files, exposed via a marker file whose parent directory is the LEAN_PATH entry.
@@ -337,6 +341,8 @@ A Lean library: a directory of importable .olean files, exposed via a marker fil
 | :------------- | :------------- |
 | <a id="LeanInfo-markers"></a>markers |  depset[File]: each marker's parent directory IS a LEAN_PATH entry.    |
 | <a id="LeanInfo-files"></a>files |  depset[File]: all .olean files (and the marker) needed when this lib is consumed.    |
+| <a id="LeanInfo-native"></a>native |  bool: whether `objects` holds this library's code and that of all its deps. Absent means False.    |
+| <a id="LeanInfo-objects"></a>objects |  depset[File]: object files to link into a native executable. Absent means none.    |
 
 
 <a id="LeanToolchainInfo"></a>
@@ -346,7 +352,7 @@ A Lean library: a directory of importable .olean files, exposed via a marker fil
 <pre>
 load("@rules_lean//lean:lean.bzl", "LeanToolchainInfo")
 
-LeanToolchainInfo(<a href="#LeanToolchainInfo-lean">lean</a>, <a href="#LeanToolchainInfo-runtime">runtime</a>)
+LeanToolchainInfo(<a href="#LeanToolchainInfo-lean">lean</a>, <a href="#LeanToolchainInfo-runtime">runtime</a>, <a href="#LeanToolchainInfo-leanc">leanc</a>, <a href="#LeanToolchainInfo-linker_files">linker_files</a>)
 </pre>
 
 Lean 4 compiler binary + runtime tree.
@@ -357,6 +363,8 @@ Lean 4 compiler binary + runtime tree.
 | :------------- | :------------- |
 | <a id="LeanToolchainInfo-lean"></a>lean |  File: the lean compiler binary (executable).    |
 | <a id="LeanToolchainInfo-runtime"></a>runtime |  depset[File]: stdlib oleans, shared libs, etc.    |
+| <a id="LeanToolchainInfo-leanc"></a>leanc |  File or None: the C compiler driver that ships with Lean, for native executables.    |
+| <a id="LeanToolchainInfo-linker_files"></a>linker_files |  depset[File] or None: what `leanc` reads: the bundled clang, linker, headers and static libraries.    |
 
 
 <a id="lean_regen_test"></a>

@@ -61,6 +61,13 @@ jobs:
           # Imports are read from the header, not from comments; and the
           # emit, regen and main-test rules, which no job ran before.
           bazel test //examples/header/... //examples/regen_smoke/... --test_output=errors
+          # A native executable, and a dependency without native code, which
+          # must fail to build.
+          bazel test //examples/native/... --test_output=errors
+          if bazel build //examples/native:missing_native_dep_does_not_build; then
+            echo "::error::a native binary built against a library without native code"
+            exit 1
+          fi
           # Files that Lean must refuse, with the expected message.
           bazel test //examples/reject/... --test_output=errors
           for t in compiling_file_does_not_pass \
@@ -105,6 +112,10 @@ jobs:
           repository-cache: true
       - name: positive — the gates pass on honest proofs
         run: bazel test //examples/axiom_audit:all --test_output=errors
+      # On both platforms: a native executable is linked with the clang and
+      # linker of the Lean distribution, which differ between them.
+      - name: native executable
+        run: bazel test //examples/native:all --test_output=errors
       - name: negative — each gate must FAIL
         run: |
           # `bazel test` on an expected-red target: `-e` would abort the step on
@@ -183,6 +194,7 @@ jobs:
             //examples/olean_roundtrip:all \
             //examples/regen_smoke:all \
             //examples/reject:all \
+            //examples/native:all \
             //examples/shared_namespace:all
       - name: negative — each gate must FAIL
         run: |

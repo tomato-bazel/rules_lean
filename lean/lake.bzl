@@ -184,9 +184,37 @@ filegroup(
     ),
 )
 
+# What `leanc` reads to compile and link a native executable: the bundled
+# clang and linker, the C headers and the static libraries.
+filegroup(
+    name = "linker",
+    srcs = glob(
+        [
+            "lean_toolchain/bin/leanc",
+            "lean_toolchain/bin/clang",
+            "lean_toolchain/bin/ld.lld",
+            "lean_toolchain/bin/ld64.lld",
+            "lean_toolchain/bin/llvm-ar",
+            "lean_toolchain/include/**",
+            "lean_toolchain/lib/*",
+            "lean_toolchain/lib/clang/**",
+            "lean_toolchain/lib/glibc/**",
+            "lean_toolchain/lib/libc/**",
+            "lean_toolchain/lib/lean/*.a",
+            "lean_toolchain/lib/lean/*.so",
+            "lean_toolchain/lib/lean/*.dylib",
+        ],
+        allow_empty = True,
+    ),
+)
+
+filegroup(name = "leanc_bin", srcs = ["lean_toolchain/bin/leanc"])
+
 lean_toolchain(
     name = "lean_toolchain",
     lean = ":lean_bin",
+    leanc = ":leanc_bin",
+    linker_files = ":linker",
     runtime = ":runtime",
 )
 

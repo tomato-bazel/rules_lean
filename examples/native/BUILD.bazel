@@ -1,0 +1,66 @@
+load("@rules_lean//lean:lean.bzl", "lean_binary", "lean_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# A native executable: Lean's generated C for `Main.lean` and for the library
+# it imports, compiled and linked by the toolchain's own `leanc`.
+
+lean_library(
+    name = "greet",
+    srcs = ["Greet/Basic.lean"],
+    native = True,
+)
+
+lean_binary(
+    name = "hello",
+    srcs = ["Main.lean"],
+    entry = "Main.lean",
+    native = True,
+    deps = [":greet"],
+)
+
+# Runs the executable itself, with no Lean around, and checks what it prints.
+sh_test(
+    name = "hello_runs_test",
+    srcs = ["hello_runs_test.sh"],
+    args = ["$(rootpath :hello)"],
+    data = [":hello"],
+)
+
+# The same with a library that compiles one file per action.
+lean_library(
+    name = "greet_per_file",
+    srcs = ["Greet/Basic.lean"],
+    module_imports = {"Greet/Basic.lean": []},
+    native = True,
+)
+
+lean_binary(
+    name = "hello_per_file",
+    srcs = ["Main.lean"],
+    entry = "Main.lean",
+    native = True,
+    deps = [":greet_per_file"],
+)
+
+sh_test(
+    name = "hello_per_file_runs_test",
+    srcs = ["hello_runs_test.sh"],
+    args = ["$(rootpath :hello_per_file)"],
+    data = [":hello_per_file"],
+)
+
+# A library without native code cannot be linked. This target must fail to
+# build, with a message that names the library; CI checks that it does.
+lean_library(
+    name = "greet_not_native",
+    srcs = ["Greet/Basic.lean"],
+)
+
+lean_binary(
+    name = "missing_native_dep_does_not_build",
+    srcs = ["Main.lean"],
+    entry = "Main.lean",
+    native = True,
+    tags = ["manual"],
+    deps = [":greet_not_native"],
+)
