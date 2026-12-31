@@ -4,7 +4,7 @@ All notable changes to rules_lean. The format is loosely
 [Keep a Changelog](https://keepachangelog.com/) — version headers
 mirror the published bazel-registry entries.
 
-## Unreleased
+## 0.10.0 — Native executables, Lake packages linked into them, Lean without Lake files
 
 Native executables. `lean_binary(native = True)` builds a real executable: the
 C code Lean generates for the sources and for every library they import,
